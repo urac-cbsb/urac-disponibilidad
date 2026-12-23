@@ -42,8 +42,8 @@ const S = {
   llamado: null, miResp: null, respuestas: {}, nomina: [], resumen: null, fotos: {},
   clima: { clave: '', datos: null, err: '', cargando: false, en: 0 }, lugares: [],
   mapas: [], cerrados: [], ultimoCerrado: null, informe: null, manual: { email: '', paso: null },
-  imp: null,
-  f: { email: '', clave: '', nombre: '', horaManual: '', impTexto: '', fase: 'alerta', nivel: 'local', desc: '', dDia: '', dHora: '', lugarQ: '', lugar: null,
+  imp: null, msgEditar: false,
+  f: { email: '', clave: '', nombre: '', horaManual: '', impTexto: '', msgTexto: '', fase: 'alerta', nivel: 'local', desc: '', dDia: '', dHora: '', lugarQ: '', lugar: null,
        nEmail: '', nNombre: '', nCargo: 'Operador de Rescate', nRol: 'rescatista', nCordada: '' },
   msg: '', err: '', ocupado: false
 };
@@ -191,7 +191,7 @@ function escucharLlamados() {
     if (nuevoId !== llamadoId) {
       llamadoId = nuevoId;
       cortar('miResp'); cortar('respuestas'); cortar('resumen'); cortar('mapa');
-      S.miResp = null; S.respuestas = {}; S.resumen = null; S.mapas = []; S.paso = null;
+      S.miResp = null; S.respuestas = {}; S.resumen = null; S.mapas = []; S.paso = null; S.msgEditar = false; S.f.msgTexto = '';
       if (llamadoId) {
         subs.mapa = onSnapshot(collection(db, 'llamados', llamadoId, 'adjuntos'),
           (qs3) => { S.mapas = ordenarImagenes(qs3); render(); }, () => {});
@@ -432,7 +432,6 @@ async function subirMapa(archivo) {
   b.set(doc(collection(db, 'llamados', l.id, 'adjuntos')), { img: url, por: S.email, nombre: S.perfil.nombre, en: serverTimestamp() });
   evento(b, l.id, 'mapa', l.fase, 'Imagen georreferencial del lugar cargada');
   await b.commit();
-  S.msg = 'Imagen del lugar publicada para todos los integrantes.';
 }
 
 // Elimina un llamado cerrado y todo su contenido (informe, bitácora, respuestas e imagen). No se puede deshacer.
@@ -743,7 +742,7 @@ function vistaInactivo() {
 // --- Mi estado (todos) ---
 function ficha() {
   const p = S.perfil;
-  return `<div class="ficha">${avatar(S.email, p.nombre, 72)}
+  return `<div class="ficha">${avatar(S.email, p.nombre, 44)}
     <div class="ficha-txt"><b>${esc(p.nombre)}</b><small>${esc(p.cargo)}</small></div></div>`;
 }
 
@@ -834,11 +833,41 @@ function selectorHasta() {
     <button class="principal confirmar" data-act="hastaElegido" ${!hasta || S.ocupado ? 'disabled' : ''}>${hasta ? 'CONFIRMAR' : 'ELIGE UNA HORA'}${hasta ? `<small>Disponible hasta las ${hhmm(hasta)} del ${esc(diaLargo(hasta))}</small>` : ''}</button>
     <button class="enlace" data-act="paso" data-v="">Volver</button>`;
 }
+// Mensaje o instrucción vigente del Líder: lo ven todos los integrantes bajo su estado.
+const MAX_MENSAJE = 400;
+function mensajeLider(l) {
+  const m = l.mensaje;
+  if (!m || !m.texto) return '';
+  const en = aFecha(m.en);
+  return `<section class="mensaje"><div class="mensaje-top"><b>MENSAJE DEL LÍDER</b><small>${en ? cuando(en) : ''}</small></div>
+    <p>${esc(m.texto)}</p><small>${esc(nombreCorto(m.nombre || ''))}</small></section>`;
+}
+// En el Panel: publicar, editar o eliminar ese mensaje.
+function editorMensaje(l) {
+  if (!S.msgEditar) {
+    const hay = l.mensaje && l.mensaje.texto;
+    return `${mensajeLider(l)}${hay ? `<div class="dos"><button class="discreto" data-act="msgEditar">Editar mensaje</button><button class="discreto" data-act="msgEliminar" ${S.ocupado ? 'disabled' : ''}>Eliminar mensaje</button></div>`
+      : '<button class="discreto" data-act="msgEditar">Publicar un mensaje a los integrantes</button>'}`;
+  }
+  return `<div class="campo"><label for="msgTexto">Mensaje o instrucción para los integrantes</label>
+      <textarea id="msgTexto" rows="3" maxlength="${MAX_MENSAJE}" data-bind="msgTexto" placeholder="Ej.: Presentarse en el Cuartel con equipo personal completo.">${esc(S.f.msgTexto)}</textarea></div>
+    <div class="dos"><button class="neutro" data-act="msgCancelar">CANCELAR</button><button class="principal chico-alto" data-act="msgPublicar" ${S.ocupado ? 'disabled' : ''}>PUBLICAR</button></div>`;
+}
+async function guardarMensaje(texto) {
+  const l = S.llamado;
+  if (!esLider() || !l) return;
+  const t = texto.trim().slice(0, MAX_MENSAJE);
+  const b = writeBatch(db);
+  b.update(doc(db, 'llamados', l.id), { mensaje: t ? { texto: t, nombre: S.perfil.nombre, en: serverTimestamp() } : null });
+  // Se anota con el tipo "mapa" porque las reglas publicadas no tienen un tipo propio para mensajes; en el informe se lee igual.
+  evento(b, l.id, 'mapa', l.fase, t ? `Mensaje a los integrantes: "${t}"` : 'Mensaje a los integrantes eliminado');
+  await b.commit();
+  S.msgEditar = false; S.f.msgTexto = '';
+}
 function vistaEstado() {
   const l = S.llamado;
   if (!l) {
-    return `<main>
-      ${ficha()}
+    return `${ficha()}<main>
       ${avisos()}
       ${esLider() ? '<button class="principal" data-act="tab" data-v="abrir">ABRIR INCIDENTE</button>' : ''}
       <div class="hueco"></div>
@@ -850,26 +879,26 @@ function vistaEstado() {
     cuerpo = selectorHasta();
   } else if (r && S.paso !== 'cambiar') {
     const c = clasificar(r);
+    const cambiar = '<button class="cambiar" data-act="paso" data-v="cambiar">CAMBIAR MI ESTADO</button>';
     if (c === 'no') {
-      cuerpo = `<div class="estado no"><b>NO DISPONIBLE</b><small>El Líder verá que no puedes concurrir en este incidente.</small></div>`;
+      cuerpo = `<div class="estado no"><div><b>NO DISPONIBLE</b><small>El Líder verá que no puedes concurrir en este incidente.</small></div>${cambiar}</div>`;
     } else if (c === 'vencida') {
-      cuerpo = `<div class="estado" style="background: var(--gris)"><b>DISPONIBILIDAD VENCIDA</b>
-        <small>Venció a las ${hhmm(aFecha(r.hasta))} del ${diaLargo(aFecha(r.hasta))}. Actualiza tu estado.</small></div>`;
+      cuerpo = `<div class="estado" style="background: var(--gris)"><div><b>DISPONIBILIDAD VENCIDA</b>
+        <small>Venció a las ${hhmm(aFecha(r.hasta))} del ${diaLargo(aFecha(r.hasta))}. Actualiza tu estado.</small></div>${cambiar}</div>`;
     } else {
       const hasta = aFecha(r.hasta);
-      cuerpo = `<div class="estado si"><b>DISPONIBLE</b>
-        <span>${hasta ? 'Hasta las ' + hhmm(hasta) + ' del ' + diaLargo(hasta) : 'Hasta nuevo aviso'}</span></div>
+      cuerpo = `<div class="estado si"><div><b>DISPONIBLE</b>
+        <span>${hasta ? 'Hasta las ' + hhmm(hasta) + ' del ' + diaLargo(hasta) : 'Hasta nuevo aviso'}</span></div>${cambiar}</div>
         <p class="suave">${hasta ? 'Al cumplirse ese día y hora, tu estado cambiará automáticamente.' : 'Sigues disponible hasta que cambies tu estado.'}</p>`;
     }
-    cuerpo = `${cuerpo}
-      <button class="contorno" data-act="paso" data-v="cambiar">CAMBIAR MI ESTADO</button>`;
   } else {
     cuerpo = `<h3>¿Estás disponible?</h3>
       <button class="gigante si" data-act="disponible" ${S.ocupado ? 'disabled' : ''}>DISPONIBLE</button>
       <button class="gigante no" data-act="noDisponible" ${S.ocupado ? 'disabled' : ''}>NO DISPONIBLE</button>
       ${S.paso === 'cambiar' ? '<button class="enlace" data-act="paso" data-v="">Volver</button>' : ''}`;
   }
-  return `${banda(l)}<main>${ficha()}${avisos()}${cuerpo}
+  return `${ficha()}${banda(l)}<main>${avisos()}${cuerpo}
+    ${mensajeLider(l)}
     ${terreno(l)}
     <div class="hueco"></div></main>`;
 }
@@ -1000,6 +1029,7 @@ function vistaTablero() {
       <div class="cont no"><b>${k.no}</b><span>No disponibles</span></div>
       <div class="cont gris"><b>${k.sr}</b><span>Sin respuesta</span></div>
     </div>
+    ${editorMensaje(l)}
     ${cordadaHtml(k.si)}
     ${puestoComandoHtml(filas.filter((f) => esPC(f.cargo)).map((f) => ({ email: f.email, nombre: f.nombre, cargo: f.cargo, c: f.c, hasta: f.r && aFecha(f.r.hasta) })), true)}
     ${cordadasHtml(armarCordadas(filas.filter((f) => f.c === 'si' || f.c === 'vence')
@@ -1488,6 +1518,13 @@ $app.addEventListener('click', (e) => {
     case 'informe': accion(async () => {
       try { await cargarInforme(v); } catch (err) { S.informe = null; S.tab = S.tabPrevio || 'estado'; throw err; }
     }); break;
+    case 'msgEditar': S.msgEditar = true; S.f.msgTexto = (S.llamado.mensaje && S.llamado.mensaje.texto) || ''; render(); break;
+    case 'msgCancelar': S.msgEditar = false; S.f.msgTexto = ''; render(); break;
+    case 'msgPublicar': accion(async () => {
+      if (!S.f.msgTexto.trim()) throw new Error('Escribe el mensaje.');
+      await guardarMensaje(S.f.msgTexto);
+    }); break;
+    case 'msgEliminar': if (confirm('¿Eliminar el mensaje? Los integrantes dejarán de verlo.')) accion(() => guardarMensaje('')); break;
     case 'eliminarImagen': accion(() => eliminarImagen(v)); break;
     case 'imprimir': window.print(); break;
     case 'eliminarInforme': accion(() => eliminarInforme(v)); break;

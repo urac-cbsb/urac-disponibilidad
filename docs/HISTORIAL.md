@@ -58,6 +58,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 - Sin incidente activo la pantalla queda limpia: sin textos, sin clima.
 - **Clima** (Open-Meteo, gratuito): solo en Monitoreo, Alerta y Movilización. Con íconos. Activación Local → próximas 24 h, cada 2 h; Regional/SNO → 5 días del lugar del incidente.
 - **Imágenes del lugar** (hasta 8): las carga y elimina el Líder/Administrador; las ven todos, deslizando hacia el lado.
+- **Mensaje del Líder:** el Líder o el Administrador publica desde el Panel un mensaje vigente (hasta 400 caracteres); lo ven todos bajo su estado. Se guarda en el campo `mensaje` del incidente y cada publicación queda en la bitácora (con tipo interno `mapa`, porque las reglas no tienen uno propio).
 - Encabezado: escudo URAC + escudo Cuerpo de Bomberos de San Bernardo, mismo tamaño, sin texto. **Cerrar sesión** siempre visible.
 - Paleta: negro, amarillo URAC (#F5C400), blanco; verde = disponible, rojo = no disponible. Estilo simple tipo VIPER (estado con un toque).
 - En la Nómina se usa **"Función"** (no "Cargo"). Se **elimina** al integrante (no hay "desactivar").
@@ -127,6 +128,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-12-23 | Incidente activo: la franja muestra hora, fecha y lugar (el plazo SNO va en línea aparte); se quitan el aviso verde al abrir, "Faltan 6 para la cordada mínima" cuando no hay disponibles y el título "Cordadas (se arman solas…)"; listado de integrantes del Panel más compacto. |
 | 2026-12-23 | Se elimina el botón "Recordar a sin respuesta" del Panel. |
 | 2026-12-23 | Pantalla del rescatista: ficha solo con nombre y función; disponibilidad por día y hora; mensajes de estado más simples; clima con íconos y cada 2 h; varias imágenes del lugar que se deslizan. La bitácora registra la fecha completa del plazo. Sin cambios en las reglas de Firestore. |
+| 2026-12-23 | Rescatista: ficha compacta sobre la fase; "Cambiar mi estado" dentro del recuadro de estado; recuadro con el mensaje del Líder antes del clima. Panel: publicar, editar o eliminar ese mensaje; se quita el aviso "Imagen del lugar publicada…". Sin cambios en las reglas de Firestore. |
 
 ## 7. Pendientes conocidos
 

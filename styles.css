@@ -300,3 +300,25 @@ ul.lista.compacta .editar { min-height: 32px; margin-top: 3px; }
 .galeria figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .galeria.varias .mapa-img { height: 240px; object-fit: contain; background: #000; }
 .galeria .suave { font-size: 12px; }
+
+/* Ficha compacta del integrante, sobre la fase */
+.ficha { padding: 8px 16px; gap: 12px; }
+.ficha .ficha-txt { gap: 0; }
+.ficha .ficha-txt b { font-size: 16px; }
+.ficha .ficha-txt small { font-size: 13px; }
+
+/* Estado con el botón de cambio al costado */
+.estado { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 14px; }
+.estado > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.estado b { font-size: 34px; }
+.estado span { font-size: 16px; }
+.estado small { font-size: 14px; }
+.cambiar { flex: none; width: 92px; min-height: 60px; padding: 6px; background: rgba(0, 0, 0, 0.28); border: 2px solid var(--blanco); color: var(--blanco); font-family: var(--display); font-weight: 700; font-size: 16px; line-height: 1.1; }
+
+/* Mensaje del Líder */
+.mensaje { border: 2px solid var(--amarillo); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.mensaje-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mensaje-top b { font-family: var(--display); font-size: 18px; color: var(--amarillo); }
+.mensaje p { margin: 0; font-size: 16px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mensaje small { color: var(--texto-suave); font-size: 12px; }
+.chico-alto { min-height: 50px; font-size: 20px; }
