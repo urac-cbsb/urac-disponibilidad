@@ -130,6 +130,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-12-23 | Permisos según el Excel de opciones: Oficial de Seguridad pasa a Gerencia y sale de las cordadas; la Nómina la edita solo el Administrador; informes los generan Líder y Administrador, la Gerencia ve y descarga los cerrados, y los eliminan Administrador y Líder de Unidad; el perfil Líder ve fichas médicas de los disponibles; mensajes por cargo. **Cambian las reglas de Firestore: hay que publicarlas.** |
 | 2026-12-23 | Se eliminan las funciones Líder Alfa, Líder Bravo, Navegante, Técnico, Sanitario y Comunicaciones, y todo el perfil de cordada (nómina, importación, listados e informe). Se mantiene Operador de Rescate para quien no tiene jefatura. Las cordadas quedan solo por orden de disponibilidad, igual en Panel y Resumen. Las reglas de Firestore no cambian (aún nombran Líder Alfa y Líder Bravo, sin efecto). |
 | 2026-12-23 | Rescatista: se elimina el texto "Al cumplirse ese día y hora, tu estado cambiará automáticamente". |
+| 2026-12-23 | Pantalla de inicio: INGRESAR queda como botón principal; "Crear mi cuenta" pasa abajo, más pequeño. |
 
 ## 7. Pendientes conocidos
 

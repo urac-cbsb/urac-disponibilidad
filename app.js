@@ -685,9 +685,10 @@ function vistaLogin() {
     <div class="campo"><label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password" data-bind="clave" value="${esc(S.f.clave)}"></div>
     ${avisos()}
     <button class="principal" data-act="ingresar" ${S.ocupado ? 'disabled' : ''}>INGRESAR</button>
-    <button class="contorno" data-act="crear" ${S.ocupado ? 'disabled' : ''}>CREAR MI CUENTA</button>
     <button class="enlace" data-act="olvide">Olvidé mi contraseña</button>
-    <p class="suave">Usa el mismo correo que entregaste al Líder de la Unidad.</p>
+    <div class="hueco"></div>
+    <p class="suave centro">¿Primera vez? Usa el mismo correo que entregaste al Líder de la Unidad.</p>
+    <button class="discreto" data-act="crear" ${S.ocupado ? 'disabled' : ''}>Crear mi cuenta</button>
   </main>${pie()}`;
 }
 
