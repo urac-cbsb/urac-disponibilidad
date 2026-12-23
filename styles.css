@@ -315,10 +315,12 @@ ul.lista.compacta .editar { min-height: 32px; margin-top: 3px; }
 .estado small { font-size: 14px; }
 .cambiar { flex: none; width: 92px; min-height: 60px; padding: 6px; background: rgba(0, 0, 0, 0.28); border: 2px solid var(--blanco); color: var(--blanco); font-family: var(--display); font-weight: 700; font-size: 16px; line-height: 1.1; }
 
-/* Mensaje del Líder */
-.mensaje { border: 2px solid var(--amarillo); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.mensaje-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.mensaje-top b { font-family: var(--display); font-size: 18px; color: var(--amarillo); }
-.mensaje p { margin: 0; font-size: 16px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
-.mensaje small { color: var(--texto-suave); font-size: 12px; }
+/* Mensajes a los integrantes: un solo recuadro, una fila por cargo */
+.mensajes { background: var(--panel); padding: 2px 14px; }
+.mensajes article { padding: 10px 0; }
+.mensajes article + article { border-top: 1px solid #333333; }
+.msj-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+.msj-top b { font-family: var(--display); font-size: 16px; font-weight: 700; color: var(--amarillo); }
+.msj-top small { color: var(--texto-suave); font-size: 12px; }
+.mensajes p { margin: 0; font-size: 15px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chico-alto { min-height: 50px; font-size: 20px; }

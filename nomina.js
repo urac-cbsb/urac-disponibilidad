@@ -50,11 +50,11 @@ export const CARGOS_UNICOS = [
 // Gerencia (ve el detalle de los integrantes): se asigna sola según el cargo.
 export const CARGOS_GERENCIA = [
   'Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística',
-  'Jefe de Administración y Finanzas', 'Líder Alfa', 'Líder Bravo', 'LUMED'
+  'Jefe de Administración y Finanzas', 'Oficial de Seguridad', 'Líder Alfa', 'Líder Bravo', 'LUMED'
 ];
 
 // Puesto de Comando: no integra las cordadas.
 export const CARGOS_PUESTO_COMANDO = [
   'Líder de Unidad', 'Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística',
-  'Jefe de Administración y Finanzas', 'LUMED'
+  'Jefe de Administración y Finanzas', 'LUMED', 'Oficial de Seguridad'
 ];

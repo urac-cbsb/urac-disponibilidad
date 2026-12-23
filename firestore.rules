@@ -13,14 +13,21 @@ service cloud.firestore {
     function member() { return signed() && exists(perfilPath()) && get(perfilPath()).data.activo == true; }
     function rol() { return get(perfilPath()).data.rol; }
     function lider() { return member() && rol() in ['lider', 'admin']; }
-    // Gerencia según el cargo: jefes, Líder Alfa, Líder Bravo y LUMED (además del Líder y el Administrador).
-    function gerencia() { return lider() || (member() && get(perfilPath()).data.cargo in ['Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística', 'Jefe de Administración y Finanzas', 'Líder Alfa', 'Líder Bravo', 'LUMED']); }
+    // Gerencia según el cargo: jefes, Oficial de Seguridad, Líder Alfa, Líder Bravo y LUMED (además del Líder y el Administrador).
+    function gerencia() { return lider() || (member() && get(perfilPath()).data.cargo in ['Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística', 'Jefe de Administración y Finanzas', 'Oficial de Seguridad', 'Líder Alfa', 'Líder Bravo', 'LUMED']); }
 
-    // Editan la nómina solo el Administrador y el Líder de Unidad.
-    function editorNomina() { return member() && (rol() == 'admin' || (rol() == 'lider' && get(perfilPath()).data.cargo == 'Líder de Unidad')); }
-    // Fichas médicas: LUMED y Administrador siempre; Líder de Unidad solo ve, y solo si el integrante está disponible.
+    // Edita la nómina solo el Administrador.
+    function editorNomina() { return member() && rol() == 'admin'; }
+    // Fichas médicas: LUMED y Administrador siempre; el perfil Líder solo ve, y solo si el integrante está disponible.
     function medico() { return member() && (rol() == 'admin' || get(perfilPath()).data.cargo == 'LUMED'); }
-    function liderUnidad() { return member() && rol() == 'lider' && get(perfilPath()).data.cargo == 'Líder de Unidad'; }
+    // Eliminan informes de incidentes cerrados: el Administrador y el Líder de Unidad.
+    function eliminaInformes() { return member() && (rol() == 'admin' || (rol() == 'lider' && get(perfilPath()).data.cargo == 'Líder de Unidad')); }
+    // Área con que cada uno publica mensajes a los integrantes ('' = no publica).
+    function miArea() {
+      let c = get(perfilPath()).data.cargo;
+      return c == 'Jefe de Operaciones' ? 'operaciones' : c == 'Jefe de Planificación' ? 'planificacion' : c == 'LUMED' ? 'lumed'
+        : rol() in ['lider', 'admin'] ? 'lider' : '';
+    }
     function activoPath() { return /databases/$(db)/documents/config/activo; }
     function respDisponible(act, email) {
       return exists(/databases/$(db)/documents/llamados/$(act)/respuestas/$(email))
@@ -36,8 +43,6 @@ service cloud.firestore {
     function miNombre() { return get(perfilPath()).data.nombre; }
     // Clave de cada integrante en el resumen de Gerencia: su correo sin símbolos.
     function miClave() { return myEmail().replace('[^a-z0-9]', '_'); }
-    // Pueden sacar el informe: Líder, Administrador, Jefe de Operaciones y Jefe de Planificación.
-    function informe() { return lider() || (member() && get(perfilPath()).data.cargo in ['Jefe de Operaciones', 'Jefe de Planificación']); }
     function nominaValida(d) {
       return d.keys().hasOnly(['nombre', 'cargo', 'rol', 'cordada', 'activo'])
         && d.get('cordada', null) in [null, 'lider_cordada', 'navegante', 'tecnico', 'sanitario', 'comunicaciones', 'apoyo']
@@ -59,7 +64,7 @@ service cloud.firestore {
 
     // Nómina: cada integrante ve solo su ficha; el Líder y el Administrador ven y editan todas.
     match /nomina/{email} {
-      allow read: if (signed() && email == myEmail()) || informe() || medico();
+      allow read: if (signed() && email == myEmail()) || gerencia() || medico();
       allow create: if nominaValida(request.resource.data) && email == email.lower() && (
         editorNomina() ||
         (signed() && email == myEmail() && !exists(configPath()) && existsAfter(configPath())
@@ -84,7 +89,7 @@ service cloud.firestore {
       allow write: if lider() && request.resource.data.keys().hasOnly(['id', 'en']);
     }
     match /fichasMeta/{email} {
-      allow read: if medico() || liderUnidad();
+      allow read: if medico() || lider();
       allow create, update: if medico()
         && request.resource.data.keys().hasOnly(['nombre', 'bytes', 'partes', 'en', 'por'])
         && request.resource.data.partes is int && request.resource.data.partes >= 1 && request.resource.data.partes <= 12
@@ -92,7 +97,7 @@ service cloud.firestore {
       allow delete: if medico();
     }
     match /fichas/{email}/partes/{n} {
-      allow read: if medico() || (liderUnidad() && disponibleAhora(email));
+      allow read: if medico() || (lider() && disponibleAhora(email));
       allow create, update: if medico() && request.resource.data.keys().hasOnly(['d'])
         && request.resource.data.d is string && request.resource.data.d.size() <= 800000;
       allow delete: if medico();
@@ -110,11 +115,12 @@ service cloud.firestore {
       allow read: if member();
       allow create: if lider() && llamadoValido(request.resource.data) && request.resource.data.abierto == true;
       allow update: if lider() && llamadoValido(request.resource.data);
-      allow delete: if lider() && resource.data.abierto == false;
+      allow delete: if eliminaInformes() && resource.data.abierto == false;
 
       // Bitácora de movimientos (base del informe): no se modifica; solo se borra al eliminar un llamado cerrado.
       match /eventos/{ev} {
-        allow read: if informe();
+        // La Gerencia solo ve la bitácora de incidentes cerrados (informe final).
+        allow read: if lider() || (gerencia() && !abierto());
         allow create: if member()
           && request.resource.data.keys().hasOnly(['tipo', 'fase', 'detalle', 'por', 'nombre', 'en'])
           && request.resource.data.por == myEmail()
@@ -122,9 +128,10 @@ service cloud.firestore {
           && request.resource.data.en == request.time
           && request.resource.data.detalle is string && request.resource.data.detalle.size() <= 500
           && ((request.resource.data.tipo == 'respuesta' && abierto())
+              || (request.resource.data.tipo == 'mensaje' && abierto() && miArea() != '')
               || (lider() && request.resource.data.tipo in ['apertura', 'fase', 'mapa', 'cierre', 'manual', 'ficha']));
         allow update: if false;
-        allow delete: if lider() && !abierto();
+        allow delete: if eliminaInformes() && !abierto();
       }
 
       // Imagen georreferencial del lugar: la carga el Líder o el Administrador; la ven todos.
@@ -135,12 +142,23 @@ service cloud.firestore {
           && request.resource.data.img is string && request.resource.data.img.size() < 900000
           && request.resource.data.img.matches('^data:image/jpeg;base64,.*')
           && request.resource.data.en == request.time;
-        allow delete: if lider();
+        allow delete: if (lider() && abierto()) || eliminaInformes();
+      }
+
+      // Mensajes a los integrantes: uno por área; los ven todos y cada área escribe solo el suyo.
+      match /mensajes/{area} {
+        allow read: if member();
+        allow create, update: if member() && abierto() && area == miArea()
+          && request.resource.data.keys().hasOnly(['texto', 'nombre', 'en'])
+          && request.resource.data.texto is string && request.resource.data.texto.size() > 0 && request.resource.data.texto.size() <= 400
+          && request.resource.data.nombre == miNombre()
+          && request.resource.data.en == request.time;
+        allow delete: if (member() && abierto() && area == miArea()) || (eliminaInformes() && !abierto());
       }
 
       // Respuesta de cada integrante: solo él la escribe; solo él y el Líder la leen.
       match /respuestas/{email} {
-        allow read: if informe() || (member() && email == myEmail());
+        allow read: if lider() || (member() && email == myEmail()) || (gerencia() && !abierto());
         // La escribe el propio integrante o, como ingreso manual, el Líder o el Administrador.
         allow create, update: if member() && abierto()
           && (email == myEmail() || (lider() && exists(/databases/$(db)/documents/nomina/$(email))))
@@ -149,7 +167,7 @@ service cloud.firestore {
           && (request.resource.data.hasta == null || request.resource.data.hasta is timestamp)
           && (request.resource.data.eta == null || request.resource.data.eta is timestamp)
           && request.resource.data.en == request.time;
-        allow delete: if lider() && !abierto();
+        allow delete: if eliminaInformes() && !abierto();
       }
 
       // Resumen para Gerencia: estado, perfil de cordada y nombre de cada integrante.
@@ -166,7 +184,7 @@ service cloud.firestore {
                && request.resource.data.r[miClave()].e in ['si', 'no']
                && request.resource.data.r[miClave()].get('c', null) == miCordada()
                && request.resource.data.r[miClave()].get('n', '') == miNombre()));
-        allow delete: if lider() && !abierto();
+        allow delete: if eliminaInformes() && !abierto();
       }
     }
   }

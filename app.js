@@ -41,7 +41,7 @@ const S = {
   fichas: {},
   llamado: null, miResp: null, respuestas: {}, nomina: [], resumen: null, fotos: {},
   clima: { clave: '', datos: null, err: '', cargando: false, en: 0 }, lugares: [],
-  mapas: [], cerrados: [], ultimoCerrado: null, informe: null, manual: { email: '', paso: null },
+  mapas: [], mensajes: {}, cerrados: [], ultimoCerrado: null, informe: null, manual: { email: '', paso: null },
   imp: null, msgEditar: false,
   f: { email: '', clave: '', nombre: '', horaManual: '', impTexto: '', msgTexto: '', fase: 'alerta', nivel: 'local', desc: '', dDia: '', dHora: '', lugarQ: '', lugar: null,
        nEmail: '', nNombre: '', nCargo: 'Operador de Rescate', nRol: 'rescatista', nCordada: '' },
@@ -49,7 +49,7 @@ const S = {
 };
 
 let app, auth, db;
-let subs = { perfil: null, miFoto: null, llamados: null, miResp: null, respuestas: null, resumen: null, nomina: null, fotos: null, mapa: null, cerrados: null, fichas: null };
+let subs = { perfil: null, miFoto: null, llamados: null, miResp: null, respuestas: null, resumen: null, nomina: null, fotos: null, mapa: null, mensajes: null, cerrados: null, fichas: null };
 let llamadoId = null;
 
 const esLider = () => S.perfil && ['lider', 'admin'].includes(S.perfil.rol);
@@ -70,15 +70,15 @@ function cargoOcupado(cargo, emailPropio) {
 // El Administrador gestiona la cuenta y tiene las facultades del Líder, pero no integra la URAC:
 // no responde disponibilidad ni cuenta en totales ni cordadas.
 const esAdmin = () => S.perfil && S.perfil.rol === 'admin';
-// Informe: Líder, Administrador, Jefe de Operaciones y Jefe de Planificación, en cualquier etapa.
-const CARGOS_INFORME = ['Jefe de Operaciones', 'Jefe de Planificación'];
-const puedeInforme = () => esLider() || (S.perfil && CARGOS_INFORME.includes(S.perfil.cargo));
-// Edición de la Nómina: solo el Administrador y el Líder de Unidad (no el Jefe de Operaciones).
-// Fichas médicas: LUMED y Administrador acceden siempre (cargar, ver, descargar, eliminar).
-// El Líder de Unidad solo puede VER la ficha de quien esté DISPONIBLE en el incidente activo.
-const esMedico = () => esAdmin() || (S.perfil && S.perfil.cargo === 'LUMED');
+// Informes: el Líder y el Administrador los generan en cualquier etapa; la Gerencia ve y descarga los de incidentes cerrados.
+const puedeInforme = () => esLider() || esGerencia();
 const esLiderUnidad = () => esLider() && S.perfil.cargo === 'Líder de Unidad';
-const puedeEditarNomina = () => esAdmin() || (esLider() && S.perfil.cargo === 'Líder de Unidad');
+const puedeEliminarInforme = () => esAdmin() || esLiderUnidad();
+// La Nómina la edita solo el Administrador.
+const puedeEditarNomina = () => esAdmin();
+// Fichas médicas: LUMED y Administrador acceden siempre (cargar, ver, descargar, eliminar).
+// Quien tiene perfil Líder solo puede VER la ficha de quien esté DISPONIBLE en el incidente activo.
+const esMedico = () => esAdmin() || (S.perfil && S.perfil.cargo === 'LUMED');
 const integrantes = () => S.nomina.filter((n) => n.activo && n.rol !== 'admin');
 
 // ---------- Utilidades ----------
@@ -153,24 +153,24 @@ function iniciarSesion() {
     S.cargando = false;
     if (!snap.exists()) {
       S.perfil = null; S.sinNomina = true;
-      ['llamados', 'miResp', 'respuestas', 'resumen', 'nomina', 'fotos', 'mapa', 'cerrados', 'fichas'].forEach(cortar); llamadoId = null;
+      ['llamados', 'miResp', 'respuestas', 'resumen', 'nomina', 'fotos', 'mapa', 'mensajes', 'cerrados', 'fichas'].forEach(cortar); llamadoId = null;
       try { S.bootstrapLibre = !(await getDoc(doc(db, 'config', 'inicial'))).exists(); } catch (e) { S.bootstrapLibre = false; }
       return render();
     }
     S.sinNomina = false;
     S.perfil = snap.data();
     if (!S.perfil.activo) {
-      ['llamados', 'miResp', 'respuestas', 'resumen', 'nomina', 'fotos', 'mapa', 'cerrados', 'fichas'].forEach(cortar); llamadoId = null;
+      ['llamados', 'miResp', 'respuestas', 'resumen', 'nomina', 'fotos', 'mapa', 'mensajes', 'cerrados', 'fichas'].forEach(cortar); llamadoId = null;
       return render();
     }
     if (rolActual !== S.perfil.rol + '|' + S.perfil.cargo || !subs.llamados) {
       rolActual = S.perfil.rol + '|' + S.perfil.cargo;
-      ['llamados', 'miResp', 'respuestas', 'resumen', 'nomina', 'fotos', 'mapa', 'cerrados', 'fichas'].forEach(cortar); llamadoId = null;
+      ['llamados', 'miResp', 'respuestas', 'resumen', 'nomina', 'fotos', 'mapa', 'mensajes', 'cerrados', 'fichas'].forEach(cortar); llamadoId = null;
       escucharLlamados();
       if (esLider()) escucharFotos();
       if (puedeInforme()) { escucharNomina(); escucharCerrados(); }
       else if (esMedico()) escucharNomina();
-      if (esMedico() || esLiderUnidad()) escucharFichas();
+      if (esMedico() || esLider()) escucharFichas();
       if (!tabsDisponibles().some((t) => t.id === S.tab)) S.tab = tabsDisponibles()[0].id;
     }
     render();
@@ -190,9 +190,11 @@ function escucharLlamados() {
     sincronizarPuntero(nuevoId);
     if (nuevoId !== llamadoId) {
       llamadoId = nuevoId;
-      cortar('miResp'); cortar('respuestas'); cortar('resumen'); cortar('mapa');
-      S.miResp = null; S.respuestas = {}; S.resumen = null; S.mapas = []; S.paso = null; S.msgEditar = false; S.f.msgTexto = '';
+      cortar('miResp'); cortar('respuestas'); cortar('resumen'); cortar('mapa'); cortar('mensajes');
+      S.miResp = null; S.respuestas = {}; S.resumen = null; S.mapas = []; S.mensajes = {}; S.paso = null; S.msgEditar = false; S.f.msgTexto = '';
       if (llamadoId) {
+        subs.mensajes = onSnapshot(collection(db, 'llamados', llamadoId, 'mensajes'),
+          (qs4) => { const m = {}; qs4.forEach((d) => { m[d.id] = d.data(); }); S.mensajes = m; render(); }, () => {});
         subs.mapa = onSnapshot(collection(db, 'llamados', llamadoId, 'adjuntos'),
           (qs3) => { S.mapas = ordenarImagenes(qs3); render(); }, () => {});
         subs.miResp = onSnapshot(doc(db, 'llamados', llamadoId, 'respuestas', S.email),
@@ -436,12 +438,13 @@ async function subirMapa(archivo) {
 
 // Elimina un llamado cerrado y todo su contenido (informe, bitácora, respuestas e imagen). No se puede deshacer.
 async function eliminarInforme(id) {
+  if (!puedeEliminarInforme()) return;
   const c = S.cerrados.find((x) => x.id === id);
   if (!c) return;
   const a = aFecha(c.creadoEn);
   if (!confirm(`¿Eliminar el informe del incidente del ${a ? cuando(a) : ''}?\n\nSe borrará también su bitácora, respuestas e imagen. No se puede deshacer.`)) return;
   const refs = [];
-  for (const sub of ['eventos', 'respuestas', 'resumen', 'adjuntos']) {
+  for (const sub of ['eventos', 'respuestas', 'resumen', 'adjuntos', 'mensajes']) {
     const qs = await getDocs(collection(db, 'llamados', id, sub));
     qs.forEach((d) => refs.push(d.ref));
   }
@@ -647,9 +650,8 @@ function encabezado() {
 
 function tabsDisponibles() {
   if (esAdmin()) return [{ id: 'tablero', txt: 'Panel' }, { id: 'nomina', txt: 'Nómina de integrantes' }, { id: 'fichas', txt: 'Fichas médicas' }];
-  if (esLider() && !puedeEditarNomina()) return [{ id: 'estado', txt: 'Mi estado' }, { id: 'tablero', txt: 'Panel' }];
   const t = [{ id: 'estado', txt: 'Mi estado' }];
-  if (esLider()) t.push({ id: 'tablero', txt: 'Panel' }, { id: 'nomina', txt: 'Nómina' });
+  if (esLider()) t.push({ id: 'tablero', txt: 'Panel' });
   else if (esGerencia()) t.push({ id: 'resumen', txt: 'Resumen' });
   if (esMedico()) t.push({ id: 'fichas', txt: 'Fichas' });
   return t;
@@ -728,7 +730,7 @@ function vistaSinNomina() {
   }
   return `${encabezado()}<main>
     <h3>Correo no registrado</h3>
-    <p><b>${esc(S.email)}</b> no está en la nómina URAC. Pide al Líder de la Unidad que te agregue con este correo exacto.</p>
+    <p><b>${esc(S.email)}</b> no está en la nómina URAC. Pide al Administrador que te agregue con este correo exacto.</p>
     <button class="enlace" data-act="salir">Salir</button>
   </main>`;
 }
@@ -833,34 +835,47 @@ function selectorHasta() {
     <button class="principal confirmar" data-act="hastaElegido" ${!hasta || S.ocupado ? 'disabled' : ''}>${hasta ? 'CONFIRMAR' : 'ELIGE UNA HORA'}${hasta ? `<small>Disponible hasta las ${hhmm(hasta)} del ${esc(diaLargo(hasta))}</small>` : ''}</button>
     <button class="enlace" data-act="paso" data-v="">Volver</button>`;
 }
-// Mensaje o instrucción vigente del Líder: lo ven todos los integrantes bajo su estado.
+// Mensajes a los integrantes: uno vigente por cargo. Se muestran juntos en un solo recuadro, el más reciente primero.
 const MAX_MENSAJE = 400;
-function mensajeLider(l) {
-  const m = l.mensaje;
-  if (!m || !m.texto) return '';
-  const en = aFecha(m.en);
-  return `<section class="mensaje"><div class="mensaje-top"><b>MENSAJE DEL LÍDER</b><small>${en ? cuando(en) : ''}</small></div>
-    <p>${esc(m.texto)}</p><small>${esc(nombreCorto(m.nombre || ''))}</small></section>`;
+const AREAS = {
+  lider: ['Líder', 'Ej.: Presentarse en el Cuartel con equipo personal completo.'],
+  operaciones: ['Jefe de Operaciones', 'Ej.: Instrucciones de la operación.'],
+  planificacion: ['Jefe de Planificación', 'Ej.: Lugar y hora de reunión.'],
+  lumed: ['LUMED', 'Ej.: Consideraciones de salud.']
+};
+// Área con que publica cada persona: su cargo o, si maneja incidentes, "lider". Los demás no publican.
+function miArea() {
+  const p = S.perfil; if (!p) return '';
+  const k = Object.keys(AREAS).find((x) => x !== 'lider' && AREAS[x][0] === p.cargo);
+  return k || (esLider() ? 'lider' : '');
 }
-// En el Panel: publicar, editar o eliminar ese mensaje.
-function editorMensaje(l) {
+function mensajesHtml() {
+  const l = Object.entries(S.mensajes).filter(([k, m]) => AREAS[k] && m.texto)
+    .sort(([, a], [, b]) => (aFecha(b.en)?.getTime() || Infinity) - (aFecha(a.en)?.getTime() || Infinity) || 0);
+  if (!l.length) return '';
+  return `<section class="mensajes" aria-label="Mensajes a los integrantes">${l.map(([k, m]) => `<article>
+    <div class="msj-top"><b>${AREAS[k][0]}</b><small>${aFecha(m.en) ? cuando(aFecha(m.en)) : ''}</small></div><p>${esc(m.texto)}</p></article>`).join('')}</section>`;
+}
+// En el Panel y en el Resumen: ver los mensajes y publicar, editar o eliminar el propio.
+function editorMensaje() {
+  const a = miArea();
+  if (!a) return mensajesHtml();
   if (!S.msgEditar) {
-    const hay = l.mensaje && l.mensaje.texto;
-    return `${mensajeLider(l)}${hay ? `<div class="dos"><button class="discreto" data-act="msgEditar">Editar mensaje</button><button class="discreto" data-act="msgEliminar" ${S.ocupado ? 'disabled' : ''}>Eliminar mensaje</button></div>`
+    return `${mensajesHtml()}${S.mensajes[a] ? `<div class="dos"><button class="discreto" data-act="msgEditar">Editar mi mensaje</button><button class="discreto" data-act="msgEliminar" ${S.ocupado ? 'disabled' : ''}>Eliminar mi mensaje</button></div>`
       : '<button class="discreto" data-act="msgEditar">Publicar un mensaje a los integrantes</button>'}`;
   }
-  return `<div class="campo"><label for="msgTexto">Mensaje o instrucción para los integrantes</label>
-      <textarea id="msgTexto" rows="3" maxlength="${MAX_MENSAJE}" data-bind="msgTexto" placeholder="Ej.: Presentarse en el Cuartel con equipo personal completo.">${esc(S.f.msgTexto)}</textarea></div>
+  return `<div class="campo"><label for="msgTexto">Mensaje de ${AREAS[a][0]} a los integrantes</label>
+      <textarea id="msgTexto" rows="3" maxlength="${MAX_MENSAJE}" data-bind="msgTexto" placeholder="${AREAS[a][1]}">${esc(S.f.msgTexto)}</textarea></div>
     <div class="dos"><button class="neutro" data-act="msgCancelar">CANCELAR</button><button class="principal chico-alto" data-act="msgPublicar" ${S.ocupado ? 'disabled' : ''}>PUBLICAR</button></div>`;
 }
 async function guardarMensaje(texto) {
-  const l = S.llamado;
-  if (!esLider() || !l) return;
+  const l = S.llamado; const a = miArea();
+  if (!a || !l) return;
   const t = texto.trim().slice(0, MAX_MENSAJE);
   const b = writeBatch(db);
-  b.update(doc(db, 'llamados', l.id), { mensaje: t ? { texto: t, nombre: S.perfil.nombre, en: serverTimestamp() } : null });
-  // Se anota con el tipo "mapa" porque las reglas publicadas no tienen un tipo propio para mensajes; en el informe se lee igual.
-  evento(b, l.id, 'mapa', l.fase, t ? `Mensaje a los integrantes: "${t}"` : 'Mensaje a los integrantes eliminado');
+  const ref = doc(db, 'llamados', l.id, 'mensajes', a);
+  if (t) b.set(ref, { texto: t, nombre: S.perfil.nombre, en: serverTimestamp() }); else b.delete(ref);
+  evento(b, l.id, 'mensaje', l.fase, t ? `Mensaje de ${AREAS[a][0]}: "${t}"` : `Mensaje de ${AREAS[a][0]} eliminado`);
   await b.commit();
   S.msgEditar = false; S.f.msgTexto = '';
 }
@@ -898,7 +913,7 @@ function vistaEstado() {
       ${S.paso === 'cambiar' ? '<button class="enlace" data-act="paso" data-v="">Volver</button>' : ''}`;
   }
   return `${ficha()}${banda(l)}<main>${avisos()}${cuerpo}
-    ${mensajeLider(l)}
+    ${mensajesHtml()}
     ${terreno(l)}
     <div class="hueco"></div></main>`;
 }
@@ -989,7 +1004,7 @@ function listaInformes() {
     return `<li class="${nuevo ? 'destacado' : ''}"><div><div class="nom">${a ? cuando(a) : ''} · ${esc(NIVELES[c.nivel] || '')}</div>
       <small>${esc(c.descripcion || '')}${a && z ? ' · duró ' + dur(z - a) : ''}</small></div>
       <div class="acciones-inf"><button class="${nuevo ? 'principal' : 'contorno'} chico" data-act="informe" data-v="${c.id}">INFORME</button>
-      ${esLider() ? `<button class="eliminar" data-act="eliminarInforme" data-v="${c.id}" aria-label="Eliminar informe">ELIMINAR</button>` : ''}</div></li>`;
+      ${puedeEliminarInforme() ? `<button class="eliminar" data-act="eliminarInforme" data-v="${c.id}" aria-label="Eliminar informe">ELIMINAR</button>` : ''}</div></li>`;
   }).join('');
 }
 
@@ -1029,7 +1044,7 @@ function vistaTablero() {
       <div class="cont no"><b>${k.no}</b><span>No disponibles</span></div>
       <div class="cont gris"><b>${k.sr}</b><span>Sin respuesta</span></div>
     </div>
-    ${editorMensaje(l)}
+    ${editorMensaje()}
     ${cordadaHtml(k.si)}
     ${puestoComandoHtml(filas.filter((f) => esPC(f.cargo)).map((f) => ({ email: f.email, nombre: f.nombre, cargo: f.cargo, c: f.c, hasta: f.r && aFecha(f.r.hasta) })), true)}
     ${cordadasHtml(armarCordadas(filas.filter((f) => f.c === 'si' || f.c === 'vence')
@@ -1039,7 +1054,7 @@ function vistaTablero() {
     <ul class="lista compacta">${lista.map((f) => `<li>
       <div class="con-foto">${avatar(f.email, f.nombre, 36)}<div><div class="nom">${esc(nombreCorto(f.nombre))}</div><small>${esc(f.cordada ? CAT_NOMBRE[f.cordada] || f.cargo : f.cargo)}</small></div></div>
       <div class="der"><span class="pill ${PILL[f.c][0]}">${PILL[f.c][1]}</span>${f.r ? `<small>${esc(detalle(f))}</small>` : ''}
-        ${S.fichas[f.email] && (esMedico() || (esLiderUnidad() && (f.c === 'si' || f.c === 'vence'))) ? `<button class="editar" data-act="verFicha" data-v="${esc(f.email)}" aria-label="Ver ficha médica de ${esc(f.nombre)}">FICHA MÉDICA</button>` : ''}
+        ${S.fichas[f.email] && (esMedico() || (esLider() && (f.c === 'si' || f.c === 'vence'))) ? `<button class="editar" data-act="verFicha" data-v="${esc(f.email)}" aria-label="Ver ficha médica de ${esc(f.nombre)}">FICHA MÉDICA</button>` : ''}
         <button class="editar" data-act="manualPara" data-v="${esc(f.email)}" aria-expanded="${S.manual.email === f.email}" aria-label="Ingresar o editar disponibilidad de ${esc(f.nombre)}">${S.manual.email === f.email ? 'CERRAR' : 'EDITAR'}</button></div>
     </li>${S.manual.email === f.email ? `<li class="editor-fila">${editorManual(f)}</li>` : ''}`).join('') || '<li><span class="suave">Nadie en este filtro.</span></li>'}</ul>
     <button class="discreto" data-act="compartir">Compartir incidente (WhatsApp)</button>
@@ -1082,7 +1097,8 @@ function editorManual(sel) {
 // --- Resumen (Gerencia): solo totales ---
 function vistaResumen() {
   const l = S.llamado;
-  if (!l) return puedeInforme() && S.cerrados.length ? `<main><h3>Informes de incidentes</h3><ul class="lista informes">${listaInformes()}</ul></main>` : '<main></main>';
+  const informes = S.cerrados.length ? `<h3>Informes de incidentes cerrados</h3><ul class="lista informes">${listaInformes()}</ul>` : '';
+  if (!l) return `<main>${avisos()}${informes}</main>`;
   const entradas = Object.values((S.resumen && S.resumen.r) || {});
   const ahora = Date.now();
   let si = 0, no = 0;
@@ -1099,21 +1115,23 @@ function vistaResumen() {
   const total = l.total || entradas.length;
   const sr = Math.max(total - si - no, 0);
   return `${banda(l)}<main>
+    ${avisos()}
     <div class="grande si"><b>${si}</b><span>rescatistas disponibles de ${total}</span></div>
     <div class="dos"><div class="cont no"><b>${no}</b><span>No disponibles</span></div>
       <div class="cont gris"><b>${sr}</b><span>Sin respuesta</span></div></div>
     <div class="barra" role="img" aria-label="${si} disponibles, ${no} no disponibles, ${sr} sin respuesta">
       <div style="flex:${si}; background: var(--verde)"></div><div style="flex:${no}; background: var(--rojo)"></div><div style="flex:${sr}; background:#3A3A3A"></div></div>
+    ${editorMensaje()}
     ${cordadaHtml(si)}
     ${puestoComandoHtml(entradas.filter((e) => esPC(e.g)).map((e) => ({ nombre: e.n || '', cargo: e.g, c: clasificar(e, ahora) })), false)}
     ${cordadasHtml(armarCordadas(disp), true)}
     <label>Disponibles que siguen vigentes</label>
     <div class="tres">${[2, 6, 12].map((x) => `<div class="cont panel"><b>${vig[x]}</b><span>en ${x} h</span></div>`).join('')}</div>
-    ${puedeInforme() ? `<button class="contorno" data-act="informe" data-v="${l.id}">GENERAR INFORME (A LA FECHA)</button>` : ''}
     <label>Integrantes disponibles</label>
     <ul class="lista">${disp.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((d) => `<li>
       <div><div class="nom">${esc(nombreCorto(d.nombre))}</div><small>${esc(d.cat ? CAT_NOMBRE[d.cat] || d.cat : 'Sin perfil de cordada')}</small></div>
       <div class="der"><span class="pill p-si">DISPONIBLE</span><small>${d.hasta ? 'hasta ' + esc(cuando(d.hasta)) : 'hasta nuevo aviso'}</small></div></li>`).join('') || '<li><span class="suave">Aún no hay disponibles.</span></li>'}</ul>
+    ${informes}
   </main>`;
 }
 
@@ -1166,6 +1184,7 @@ function describirEvento(e) {
     case 'respuesta': return `${quien}: <b>${esc(e.detalle)}</b>`;
     case 'ficha': return `${esc(e.detalle)} por ${quien}`;
     case 'manual': return `<b>Ingreso manual</b> por ${quien} · ${esc(e.detalle)}`;
+    case 'mensaje':
     case 'mapa': return `${esc(e.detalle)} por ${quien}`;
     case 'cierre': return `<b>${esc(e.detalle)}</b> por ${quien}`;
     default: return `${esc(e.detalle)} · ${quien}`;
@@ -1374,7 +1393,7 @@ function vistaFichas() {
   return `<main>
     ${avisos()}
     <h3>Fichas médicas</h3>
-    <p class="suave">Confidencial. Solo LUMED y Administrador cargan, ven, descargan y eliminan. El Líder de Unidad solo puede verla mientras el integrante esté disponible en un incidente. PDF de hasta 5 MB.</p>
+    <p class="suave">Confidencial. Solo LUMED y Administrador cargan, ven, descargan y eliminan. El Líder solo puede verla mientras el integrante esté disponible en un incidente. PDF de hasta 5 MB.</p>
     <p class="suave">${con} de ${lista.length} integrantes con ficha cargada.</p>
     <ul class="miembros">${lista.map((n) => {
       const m = S.fichas[n.email];
@@ -1518,7 +1537,7 @@ $app.addEventListener('click', (e) => {
     case 'informe': accion(async () => {
       try { await cargarInforme(v); } catch (err) { S.informe = null; S.tab = S.tabPrevio || 'estado'; throw err; }
     }); break;
-    case 'msgEditar': S.msgEditar = true; S.f.msgTexto = (S.llamado.mensaje && S.llamado.mensaje.texto) || ''; render(); break;
+    case 'msgEditar': S.msgEditar = true; S.f.msgTexto = (S.mensajes[miArea()] || {}).texto || ''; render(); break;
     case 'msgCancelar': S.msgEditar = false; S.f.msgTexto = ''; render(); break;
     case 'msgPublicar': accion(async () => {
       if (!S.f.msgTexto.trim()) throw new Error('Escribe el mensaje.');
