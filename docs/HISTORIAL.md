@@ -120,6 +120,8 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-10-20 | Importar lista de integrantes (solo Administrador); vista previa con escudo URAC en WhatsApp. |
 | 2026-10-21 | Este documento de historial. |
 | 2026-10-21 | Fichas médicas en PDF con acceso restringido (LUMED/Admin siempre; Líder de Unidad solo si el integrante está disponible). |
+| 2026-12-22 | Importar lista completa desde el Excel de integrantes: además de nombre y correo, carga función, perfil en la app y perfil de cordada. A los que ya están les muestra los cambios y solo los guarda al tocar APLICAR; "Sin asignar" no borra un perfil de cordada ya puesto. No asigna el perfil Administrador ni elimina integrantes. Sin cambios en las reglas de Firestore. |
+| 2026-12-22 | Decisiones: se mantienen los nombres sugeridos en `nomina.js`; las actualizaciones se siguen desde un solo chat de Claude; en la nómina entregada, el Jefe de Operaciones figura con perfil Rescatista (acceso de Gerencia, sin facultades de Líder). Para que subrogue hay que ponerle el perfil Líder en la Nómina. |
 
 ## 7. Pendientes conocidos
 

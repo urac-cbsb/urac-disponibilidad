@@ -468,34 +468,84 @@ function claveNombre(n) {
   const t = String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean);
   return t.length >= 3 ? `${t[0]} ${t.slice(-2).join(' ')}` : t.join(' ');
 }
+const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+// Lee una fila: Nombres, Apellidos, Correo y, si vienen, Función, Perfil en la app y Perfil de cordada (mismo orden del Excel).
+function leerFila(l) {
+  const p = l.split(/\t|;/).map((x) => x.trim());
+  const c = p.findIndex((x) => x.includes('@'));
+  if (c < 0) return { linea: p.filter(Boolean).slice(0, 4).join(' '), motivo: 'Falta el correo' };
+  if (c < 2 || !p[c - 1] || !p[c - 2]) return { linea: l, motivo: 'Faltan datos (se esperan Nombres;Apellidos;Correo)' };
+  const f = { nombre: tituloNombre(p[c - 2] + ' ' + p[c - 1]), email: p[c].toLowerCase() };
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(f.email)) return { ...f, motivo: 'Correo no válido (revisa tildes o espacios)' };
+  const [fun, perfil, cor] = [p[c + 1], p[c + 2], p[c + 3]];
+  if (fun) {
+    f.cargo = CARGOS.find((x) => sinTildes(x) === sinTildes(fun));
+    if (!f.cargo) return { ...f, motivo: `Función desconocida: ${fun}` };
+  }
+  if (perfil) {
+    f.rol = Object.keys(ROLES).find((k) => sinTildes(ROLES[k]) === sinTildes(perfil));
+    if (!f.rol) return { ...f, motivo: `Perfil en la app desconocido: ${perfil}` };
+    if (f.rol === 'admin') return { ...f, motivo: 'El perfil Administrador no se asigna por lista' };
+  }
+  if (cor && sinTildes(cor) !== 'sin asignar') {
+    const cat = CATEGORIAS.find((x) => sinTildes(x.nombre) === sinTildes(cor));
+    if (!cat) return { ...f, motivo: `Perfil de cordada desconocido: ${cor}` };
+    f.cordada = cat.id;
+  }
+  return f;
+}
+// Diferencias entre la lista y la ficha actual. "Sin asignar" o vacío no borra lo que ya está en la app.
+function cambiosDe(f, n) {
+  const c = [];
+  if (f.cargo && f.cargo !== n.cargo) c.push(['cargo', 'Función', n.cargo, f.cargo, f.cargo]);
+  if (f.rol && f.rol !== rolSel(n.rol)) c.push(['rol', 'Perfil en la app', ROLES[rolSel(n.rol)], ROLES[f.rol], f.rol]);
+  if (f.cordada && f.cordada !== n.cordada) c.push(['cordada', 'Perfil de cordada', CAT_NOMBRE[n.cordada] || 'Sin asignar', CAT_NOMBRE[f.cordada], f.cordada]);
+  return c;
+}
 function revisarImportacion() {
-  const lineas = S.f.impTexto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lineas = S.f.impTexto.split(/\r?\n/).filter((l) => /[a-záéíóúñ]/i.test(l) && !/^(n\S*[\t;])?nombres[\t;]/i.test(l.trim()));
   if (!lineas.length) throw new Error('Pega la lista primero.');
-  const vistos = new Set();
+  const vistos = new Set(); const unicos = new Set();
   S.imp = lineas.map((l) => {
-    const partes = l.split(/\t|;/).map((x) => x.trim());
-    if (partes.length < 3) return { linea: l, estado: 'error', motivo: 'Faltan datos (se esperan Nombres;Apellidos;Correo)' };
-    const nombre = tituloNombre(partes[0] + ' ' + partes[1]);
-    const email = partes[2].toLowerCase();
-    if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return { linea: l, nombre, email, estado: 'error', motivo: 'Correo no válido (revisa tildes o espacios)' };
-    if (vistos.has(email)) return { linea: l, nombre, email, estado: 'error', motivo: 'Correo repetido en la lista' };
-    vistos.add(email);
-    if (S.nomina.some((n) => n.email === email)) return { nombre, email, estado: 'mismo' };
-    const previo = S.nomina.find((n) => claveNombre(n.nombre) === claveNombre(nombre));
-    if (previo) return { nombre, email, estado: 'otroCorreo', previo: previo.email, previoNombre: previo.nombre };
-    return { nombre, email, estado: 'nuevo' };
+    const f = leerFila(l);
+    if (f.motivo) return { ...f, estado: 'error' };
+    if (vistos.has(f.email)) return { ...f, estado: 'error', motivo: 'Correo repetido en la lista' };
+    vistos.add(f.email);
+    if (CARGOS_UNICOS.includes(f.cargo)) {
+      if (unicos.has(f.cargo)) return { ...f, estado: 'error', motivo: `${f.cargo} está repetida en la lista` };
+      unicos.add(f.cargo);
+    }
+    const n = S.nomina.find((x) => x.email === f.email);
+    if (n) {
+      const cambios = n.rol === 'admin' ? [] : cambiosDe(f, n);
+      return { ...f, estado: cambios.length ? 'cambia' : 'mismo', cambios };
+    }
+    const previo = S.nomina.find((x) => claveNombre(x.nombre) === claveNombre(f.nombre));
+    if (previo) return { ...f, estado: 'otroCorreo', previo: previo.email, previoNombre: previo.nombre };
+    const ocupado = cargoOcupado(f.cargo, f.email);
+    if (ocupado) return { ...f, estado: 'error', motivo: `La función ${f.cargo} ya la tiene ${ocupado.nombre}` };
+    return { ...f, estado: 'nuevo' };
   });
+}
+// Aplica a una ficha existente los cambios que trae la lista.
+async function aplicarCambios(idx) {
+  const x = S.imp[idx];
+  const ocupado = cargoOcupado(x.cargo, x.email);
+  if (ocupado) throw new Error(`La función ${x.cargo} ya la tiene ${ocupado.nombre}. Cámbiale la función primero.`);
+  await updateDoc(doc(db, 'nomina', x.email), Object.fromEntries(x.cambios.map((c) => [c[0], c[4]])));
+  x.estado = 'cambiado';
+  S.msg = `${x.nombre}: ficha actualizada.`;
 }
 async function importarNuevos() {
   const nuevos = (S.imp || []).filter((x) => x.estado === 'nuevo');
   if (!nuevos.length) throw new Error('No hay integrantes nuevos para agregar.');
   for (let i = 0; i < nuevos.length; i += 400) {
     const b = writeBatch(db);
-    nuevos.slice(i, i + 400).forEach((x) => b.set(doc(db, 'nomina', x.email), { nombre: x.nombre, cargo: 'Operador de Rescate', rol: 'rescatista', cordada: null, activo: true }));
+    nuevos.slice(i, i + 400).forEach((x) => b.set(doc(db, 'nomina', x.email), { nombre: x.nombre, cargo: x.cargo || 'Operador de Rescate', rol: x.rol || 'rescatista', cordada: x.cordada || null, activo: true }));
     await b.commit();
   }
   nuevos.forEach((x) => { x.estado = 'agregado'; });
-  S.msg = `${nuevos.length} integrante(s) agregados como Rescatista · Operador de Rescate.`;
+  S.msg = `${nuevos.length} integrante(s) agregados.`;
 }
 // Cambia el correo de un integrante que ya existía, manteniendo su nombre, función, perfil y foto.
 async function cambiarCorreo(idx) {
@@ -513,15 +563,16 @@ async function cambiarCorreo(idx) {
 }
 function vistaImportar() {
   const I = S.imp;
-  const ETQ = { nuevo: ['p-si', 'NUEVO'], mismo: ['p-sr', 'YA ESTÁ'], otroCorreo: ['p-vence', 'OTRO CORREO'], error: ['p-no', 'REVISAR'], agregado: ['p-si', 'AGREGADO'], cambiado: ['p-si', 'ACTUALIZADO'] };
+  const ETQ = { nuevo: ['p-si', 'NUEVO'], mismo: ['p-sr', 'YA ESTÁ'], otroCorreo: ['p-vence', 'OTRO CORREO'], error: ['p-no', 'REVISAR'], cambia: ['p-vence', 'CON CAMBIOS'], agregado: ['p-si', 'AGREGADO'], cambiado: ['p-si', 'ACTUALIZADO'] };
   const n = I ? I.filter((x) => x.estado === 'nuevo').length : 0;
   const lista = I ? `<ul class="lista">${I.map((x, i) => `<li>
-      <div><div class="nom">${esc(x.nombre || x.linea)}</div><small>${esc(x.email || '')}${x.motivo ? ' · ' + esc(x.motivo) : ''}${x.estado === 'otroCorreo' ? ` · En la nómina como ${esc(x.previoNombre)} (${esc(x.previo)})` : ''}</small></div>
+      <div><div class="nom">${esc(x.nombre || x.linea)}</div><small>${esc(x.email || '')}${x.motivo ? ' · ' + esc(x.motivo) : ''}${x.estado === 'otroCorreo' ? ` · En la nómina como ${esc(x.previoNombre)} (${esc(x.previo)})` : ''}${x.estado === 'cambia' ? x.cambios.map((c) => `<br>${esc(c[1])}: ${esc(c[2])} → <b>${esc(c[3])}</b>`).join('') : ''}</small></div>
       <div class="der"><span class="pill ${ETQ[x.estado][0]}">${ETQ[x.estado][1]}</span>
-      ${x.estado === 'otroCorreo' ? `<button class="editar" data-act="impCambiar" data-v="${i}">USAR ESTE CORREO</button>` : ''}</div></li>`).join('')}</ul>
+      ${x.estado === 'otroCorreo' ? `<button class="editar" data-act="impCambiar" data-v="${i}">USAR ESTE CORREO</button>` : ''}
+      ${x.estado === 'cambia' ? `<button class="editar" data-act="impAplicar" data-v="${i}">APLICAR</button>` : ''}</div></li>`).join('')}</ul>
     ${n ? `<button class="principal" data-act="impAgregar" ${S.ocupado ? 'disabled' : ''}>AGREGAR ${n} NUEVO(S)</button>` : ''}` : '';
   return `<details class="importar" ${I ? 'open' : ''}><summary>IMPORTAR LISTA DE INTEGRANTES</summary>
-    <p class="suave">Pega una persona por línea: <b>Nombres;Apellidos;Correo</b>. Se agregan como Rescatista, función Operador de Rescate y sin perfil de cordada. Los que ya están no se modifican.</p>
+    <p class="suave">Copia las filas del Excel y pégalas aquí, desde Nombres hasta Perfil de cordada. También sirve solo <b>Nombres;Apellidos;Correo</b>: quedan como Rescatista y Operador de Rescate. A los que ya están no se les cambia nada hasta que toques APLICAR.</p>
     <div class="campo"><label for="impTexto">Lista</label><textarea id="impTexto" rows="6" data-bind="impTexto">${esc(S.f.impTexto)}</textarea></div>
     <button class="neutro" data-act="impRevisar" ${S.ocupado ? 'disabled' : ''}>REVISAR LISTA</button>
     ${lista}
@@ -1430,6 +1481,7 @@ $app.addEventListener('click', (e) => {
       break;
     }
     case 'impRevisar': if (esAdmin()) accion(async () => revisarImportacion()); break;
+    case 'impAplicar': if (esAdmin()) accion(() => aplicarCambios(Number(v))); break;
     case 'impAgregar': if (esAdmin()) accion(importarNuevos); break;
     case 'impCambiar': if (esAdmin()) accion(() => cambiarCorreo(Number(v))); break;
     case 'verFicha': abrirVisor(v); break;
