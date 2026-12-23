@@ -19,7 +19,7 @@ const CORDADA_MIN = 6;
 const PLAZO_SNO_H = 4;
 const VENCE_PRONTO_MIN = 30;
 const FASES = { monitoreo: 'MONITOREO', alerta: 'ALERTA', movilizacion: 'MOVILIZACIÓN', desmovilizacion: 'DESMOVILIZACIÓN' };
-const FASES_APERTURA = { monitoreo: 'MONITOREO', alerta: 'ALERTA', movilizacion: 'MOVILIZACIÓN' };
+const FASES_APERTURA = FASES;
 const FASES_CLIMA = ['monitoreo', 'alerta', 'movilizacion'];
 const NIVELES = { local: 'Local', regional: 'Regional', sno: 'SNO' };
 // Perfil en la app que asigna el Líder. "Gerencia" ya no se elige: la da el cargo.
@@ -843,16 +843,16 @@ function vistaEstado() {
 // --- Abrir llamado (Líder) ---
 function vistaAbrir() {
   if (S.llamado) return vistaTablero();
-  const seg = (campo, opciones, clase) => `<div class="tres seg">${Object.entries(opciones).map(([k, v]) =>
+  const seg = (campo, opciones, clase) => `<div class="${Object.keys(opciones).length === 4 ? 'dos' : 'tres'} seg">${Object.entries(opciones).map(([k, v]) =>
     `<button data-act="set" data-k="${campo}" data-v="${k}" class="${S.f[campo] === k ? 'on' : ''} ${clase ? clase + k : ''}" aria-pressed="${S.f[campo] === k}">${v}</button>`).join('')}</div>`;
   const plazo = S.f.nivel === 'sno' && S.f.fase === 'alerta';
   return `<main>
     <h3>Abrir incidente</h3>
     <div><label>Fase</label>${seg('fase', FASES_APERTURA, 'f-')}</div>
     <div><label>Nivel</label>${seg('nivel', NIVELES)}</div>
-    <div class="campo"><label for="desc">Descripción breve</label>
+    <div class="campo"><label for="desc">Descripción breve del incidente</label>
       <textarea id="desc" rows="3" data-bind="desc" placeholder="Ej.: Búsqueda de persona desaparecida, sector cordillerano.">${esc(S.f.desc)}</textarea></div>
-    <div class="campo"><label for="lugarQ">Lugar del incidente (para el pronóstico)</label>
+    <div class="campo"><label for="lugarQ">Lugar del incidente</label>
       <div class="fila-input"><input id="lugarQ" data-bind="lugarQ" value="${esc(S.f.lugarQ)}" placeholder="Ej.: Cerro Chena, San José de Maipo">
       <button class="neutro" style="width:auto;padding:0 16px" data-act="buscarLugar" ${S.ocupado ? 'disabled' : ''}>Buscar</button></div>
       <p class="suave" style="margin-top:6px">Seleccionado: <b>${esc((S.f.lugar || SAN_BERNARDO).nombre)}</b></p>

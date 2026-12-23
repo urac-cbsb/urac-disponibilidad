@@ -71,11 +71,11 @@ footer { padding: 12px 16px; border-top: 1px solid var(--linea); font-size: 13px
 .tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 
 /* Selector segmentado */
-.seg button { min-height: 52px; background: var(--panel); border: 2px solid var(--borde); color: var(--blanco); font-family: var(--display); font-weight: 700; font-size: 17px; }
+.seg button { min-height: 52px; padding: 0 4px; background: var(--panel); border: 2px solid var(--borde); color: var(--blanco); font-family: var(--display); font-weight: 700; font-size: 17px; }
 .seg button.on { background: var(--blanco); border-color: var(--blanco); color: var(--negro); }
 .seg button.on.f-alerta { background: var(--amarillo); border-color: var(--amarillo); }
 .seg button.on.f-movilizacion { background: var(--rojo); border-color: var(--rojo); color: var(--blanco); }
-.seg button.on.f-monitoreo { background: var(--azul); border-color: var(--azul); color: var(--blanco); }
+.seg button.on.f-monitoreo, .seg button.on.f-desmovilizacion { background: var(--azul); border-color: var(--azul); color: var(--blanco); }
 
 /* Tarjetas de estado */
 .estado { padding: 22px 18px; display: flex; flex-direction: column; gap: 6px; }
@@ -187,7 +187,7 @@ ul.miembros { list-style: none; margin: 0; padding: 0; display: flex; flex-direc
 .marca img:not(.logo) { height: 46px; }
 
 /* Fase de desmovilización */
-.fase-desmovilizacion { background: #3A3A3A; color: var(--blanco); }
+.fase-desmovilizacion { background: var(--azul); color: var(--blanco); }
 
 /* Imagen del lugar */
 .mapa-img { width: 100%; height: auto; display: block; border: 1px solid var(--borde); }
