@@ -890,7 +890,7 @@ function vistaEstado() {
       const hasta = aFecha(r.hasta);
       cuerpo = `<div class="estado si"><div><b>DISPONIBLE</b>
         <span>${hasta ? 'Hasta las ' + hhmm(hasta) + ' del ' + diaLargo(hasta) : 'Hasta nuevo aviso'}</span></div>${cambiar}</div>
-        <p class="suave">${hasta ? 'Al cumplirse ese día y hora, tu estado cambiará automáticamente.' : 'Sigues disponible hasta que cambies tu estado.'}</p>`;
+        ${hasta ? '' : '<p class="suave">Sigues disponible hasta que cambies tu estado.</p>'}`;
     }
   } else {
     cuerpo = `<h3>¿Estás disponible?</h3>
