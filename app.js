@@ -11,7 +11,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
 import { NOMBRES, CARGOS, SUGERIDO, CATEGORIAS, CATEGORIA_LIBRE, CARGOS_UNICOS, CARGOS_GERENCIA, CARGOS_PUESTO_COMANDO } from './nomina.js';
-import { SAN_BERNARDO, obtenerPronostico, buscarLugares, proximas24, proximos5 } from './clima.js';
+import { SAN_BERNARDO, obtenerPronostico, buscarLugares, proximas24, proximos5, iconoClima } from './clima.js';
 
 // ---------- Constantes ----------
 const TZ = 'America/Santiago';
@@ -41,9 +41,9 @@ const S = {
   fichas: {},
   llamado: null, miResp: null, respuestas: {}, nomina: [], resumen: null, fotos: {},
   clima: { clave: '', datos: null, err: '', cargando: false, en: 0 }, lugares: [],
-  mapa: null, cerrados: [], ultimoCerrado: null, informe: null, manual: { email: '', paso: null },
+  mapas: [], cerrados: [], ultimoCerrado: null, informe: null, manual: { email: '', paso: null },
   imp: null,
-  f: { email: '', clave: '', nombre: '', horaManual: '', impTexto: '', fase: 'alerta', nivel: 'local', desc: '', hora: '', lugarQ: '', lugar: null,
+  f: { email: '', clave: '', nombre: '', horaManual: '', impTexto: '', fase: 'alerta', nivel: 'local', desc: '', dDia: '', dHora: '', lugarQ: '', lugar: null,
        nEmail: '', nNombre: '', nCargo: 'Operador de Rescate', nRol: 'rescatista', nCordada: '' },
   msg: '', err: '', ocupado: false
 };
@@ -191,10 +191,10 @@ function escucharLlamados() {
     if (nuevoId !== llamadoId) {
       llamadoId = nuevoId;
       cortar('miResp'); cortar('respuestas'); cortar('resumen'); cortar('mapa');
-      S.miResp = null; S.respuestas = {}; S.resumen = null; S.mapa = null; S.paso = null;
+      S.miResp = null; S.respuestas = {}; S.resumen = null; S.mapas = []; S.paso = null;
       if (llamadoId) {
-        subs.mapa = onSnapshot(doc(db, 'llamados', llamadoId, 'adjuntos', 'mapa'),
-          (s) => { S.mapa = s.exists() ? s.data() : null; render(); }, () => {});
+        subs.mapa = onSnapshot(collection(db, 'llamados', llamadoId, 'adjuntos'),
+          (qs3) => { S.mapas = ordenarImagenes(qs3); render(); }, () => {});
         subs.miResp = onSnapshot(doc(db, 'llamados', llamadoId, 'respuestas', S.email),
           (s) => { S.miResp = s.exists() ? s.data() : null; render(); }, () => {});
         if (esLider()) {
@@ -317,7 +317,7 @@ async function guardarRespuesta({ estado, hasta = null, para = null }) {
   const quien = para || { email: S.email, nombre: S.perfil.nombre, cordada: S.perfil.cordada, cargo: S.perfil.cargo };
   const b = writeBatch(db);
   const hastaTs = hasta ? Timestamp.fromDate(hasta) : null;
-  const texto = estado === 'no' ? 'NO DISPONIBLE' : 'DISPONIBLE ' + (hasta ? 'hasta ' + cuando(hasta) : 'hasta nuevo aviso');
+  const texto = estado === 'no' ? 'NO DISPONIBLE' : 'DISPONIBLE ' + (hasta ? `hasta las ${hhmm(hasta)} del ${hasta.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ })}` : 'hasta nuevo aviso');
   b.set(doc(db, 'llamados', id, 'respuestas', quien.email), { estado, hasta: hastaTs, eta: null, en: serverTimestamp() });
   b.update(doc(db, 'llamados', id, 'resumen', 'actual'), { ['r.' + claveResumen(quien.email)]: { e: estado, h: hastaTs, t: null, c: quien.cordada || null, n: quien.nombre, g: quien.cargo || '' } });
   if (para) evento(b, id, 'manual', S.llamado.fase, `${quien.nombre}: ${texto}`);
@@ -397,9 +397,23 @@ async function cerrarLlamado() {
   S.msg = 'Incidente cerrado. Ya puedes generar el informe.';
 }
 
+// Imágenes del lugar en el orden en que se cargaron (la recién subida aún no trae hora del servidor: va al final).
+const MAX_IMAGENES = 8;
+function ordenarImagenes(qs) {
+  const l = []; qs.forEach((d) => l.push({ id: d.id, ...d.data() }));
+  return l.sort((a, b) => (aFecha(a.en)?.getTime() || Infinity) - (aFecha(b.en)?.getTime() || Infinity) || 0);
+}
+async function eliminarImagen(id) {
+  if (!esLider() || !S.llamado || !confirm('¿Eliminar esta imagen del lugar?')) return;
+  const b = writeBatch(db);
+  b.delete(doc(db, 'llamados', S.llamado.id, 'adjuntos', id));
+  evento(b, S.llamado.id, 'mapa', S.llamado.fase, 'Imagen del lugar eliminada');
+  await b.commit();
+}
 // Imagen georreferencial del lugar (captura de mapa, croquis, etc.). Se reduce para caber en la base de datos.
 async function subirMapa(archivo) {
   if (!archivo || !S.llamado) return;
+  if (S.mapas.length >= MAX_IMAGENES) throw new Error(`Se pueden cargar hasta ${MAX_IMAGENES} imágenes. Elimina una para agregar otra.`);
   if (!archivo.type.startsWith('image/')) throw new Error('El archivo debe ser una imagen.');
   const bmp = await createImageBitmap(archivo);
   let escala = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
@@ -415,7 +429,7 @@ async function subirMapa(archivo) {
   if (url.length >= 850000) throw new Error('La imagen es demasiado grande. Prueba con una captura más pequeña.');
   const l = S.llamado;
   const b = writeBatch(db);
-  b.set(doc(db, 'llamados', l.id, 'adjuntos', 'mapa'), { img: url, por: S.email, nombre: S.perfil.nombre, en: serverTimestamp() });
+  b.set(doc(collection(db, 'llamados', l.id, 'adjuntos')), { img: url, por: S.email, nombre: S.perfil.nombre, en: serverTimestamp() });
   evento(b, l.id, 'mapa', l.fase, 'Imagen georreferencial del lugar cargada');
   await b.commit();
   S.msg = 'Imagen del lugar publicada para todos los integrantes.';
@@ -451,11 +465,11 @@ async function cargarInforme(id) {
   const ref = doc(db, 'llamados', id);
   const [ls, evs, rs, ms] = await Promise.all([
     getDoc(ref), getDocs(query(collection(db, 'llamados', id, 'eventos'), orderBy('en'))),
-    getDocs(collection(db, 'llamados', id, 'respuestas')), getDoc(doc(db, 'llamados', id, 'adjuntos', 'mapa'))
+    getDocs(collection(db, 'llamados', id, 'respuestas')), getDocs(collection(db, 'llamados', id, 'adjuntos'))
   ]);
   const respuestas = {}; rs.forEach((d) => { respuestas[d.id] = d.data(); });
   const eventos = []; evs.forEach((d) => eventos.push(d.data()));
-  S.informe = { cargando: false, l: { id, ...ls.data() }, eventos, respuestas, mapa: ms.exists() ? ms.data() : null, generado: new Date() };
+  S.informe = { cargando: false, l: { id, ...ls.data() }, eventos, respuestas, mapas: ordenarImagenes(ms), generado: new Date() };
 }
 
 // ---------- Importar nómina (pegar lista: Nombres;Apellidos;Correo, una persona por línea) ----------
@@ -730,8 +744,7 @@ function vistaInactivo() {
 function ficha() {
   const p = S.perfil;
   return `<div class="ficha">${avatar(S.email, p.nombre, 72)}
-    <div class="ficha-txt"><b>${esc(p.nombre)}</b><small>${esc(p.cargo)}</small>
-    <span class="chip">${p.cordada ? 'Perfil de cordada: ' + esc(CAT_NOMBRE[p.cordada] || p.cordada) : 'Sin perfil de cordada asignado'}</span></div></div>`;
+    <div class="ficha-txt"><b>${esc(p.nombre)}</b><small>${esc(p.cargo)}</small></div></div>`;
 }
 
 function vistaClima() {
@@ -747,12 +760,12 @@ function vistaClima() {
     const p = proximas24(c.datos);
     cuerpo = `<p class="clima-res">Mín <b>${p.res.tmin}°</b> · Máx <b>${p.res.tmax}°</b> · Lluvia hasta <b>${p.res.lluviaMax}%</b>${p.res.mm ? ` (${p.res.mm} mm)` : ''} · Ráfagas hasta <b>${p.res.rafagaMax} km/h</b> · Isoterma 0° desde <b>${p.res.isoMin} m</b></p>
       ${p.alertas.length ? `<div class="alertas">${p.alertas.map((a) => `<span class="pill p-vence">${esc(a)}</span>`).join('')}</div>` : ''}
-      <div class="horas">${p.bloques.map((b) => `<div class="hb"><small>${b.hora}</small><b>${b.temp}°</b><span>${esc(b.desc)}</span><small>Lluvia ${b.lluvia}%</small><small>Viento ${b.viento}/${b.rafaga}</small></div>`).join('')}</div>
+      <div class="horas" data-desliza="horas">${p.bloques.map((b) => `<div class="hb"><small>${b.hora}</small>${iconoClima(b.cod, b.dia)}<b>${b.temp}°</b><span>${esc(b.desc)}</span><small>Lluvia ${b.lluvia}%</small><small>Viento ${b.viento}/${b.rafaga}</small></div>`).join('')}</div>
       <p class="suave" style="font-size:12px">Viento: promedio/ráfaga en km/h.</p>`;
   } else {
     const dias = proximos5(c.datos);
     cuerpo = `<ul class="dias">${dias.map((d) => `<li>
-      <div class="d1"><b>${esc(d.nombre)}</b><span>${esc(d.desc)}</span></div>
+      <div class="con-icono">${iconoClima(d.cod, true)}<div class="d1"><b>${esc(d.nombre)}</b><span>${esc(d.desc)}</span></div></div>
       <div class="d2"><b>${d.tmin}° / ${d.tmax}°</b><small>Lluvia ${d.lluvia}%${d.mm ? ' · ' + d.mm + ' mm' : ''}</small><small>Ráfagas ${d.rafaga} km/h${d.isoMin !== null ? ' · Iso 0° ' + d.isoMin + ' m' : ''} · UV ${d.uv}</small>
       ${d.alertas.length ? `<span class="pill p-vence">${esc(d.alertas[0])}</span>` : ''}</div></li>`).join('')}</ul>`;
   }
@@ -768,16 +781,19 @@ function terreno(l) {
   const clima = FASES_CLIMA.includes(l.fase) ? vistaClima() : '';
   const lugar = l.lugar && typeof l.lugar.lat === 'number' ? l.lugar : null;
   const enlaceMapa = lugar ? `<a href="https://www.google.com/maps?q=${lugar.lat},${lugar.lon}" target="_blank" rel="noopener">Ver ${esc(lugar.nombre)} en el mapa</a>` : '';
-  const m = S.mapa;
+  const im = S.mapas;
   let mapa = '';
-  if (m || esLider()) {
+  if (im.length || esLider()) {
     mapa = `<section class="clima">
       <div class="clima-top"><h3>Lugar de operación</h3>${lugar ? `<small>${esc(lugar.nombre)}</small>` : ''}</div>
-      ${m ? `<img class="mapa-img" src="${esc(m.img)}" alt="Imagen georreferencial del lugar de operación">
-        <small class="suave" style="font-size:12px">Cargada por ${esc(nombreCorto(m.nombre))}${aFecha(m.en) ? ' · ' + cuando(aFecha(m.en)) : ''}</small>`
-        : '<p class="suave">Aún no hay imagen del lugar.</p>'}
+      ${im.length ? `${im.length > 1 ? `<small class="suave">${im.length} imágenes · desliza hacia el lado para verlas</small>` : ''}
+      <div class="galeria ${im.length > 1 ? 'varias' : ''}" data-desliza="galeria" ${im.length > 1 ? 'tabindex="0"' : ''}>${im.map((m, i) => `<figure>
+        <img class="mapa-img" src="${esc(m.img)}" alt="Imagen ${i + 1} de ${im.length} del lugar de operación">
+        <figcaption><small class="suave">${im.length > 1 ? `<b>${i + 1} de ${im.length}</b> · ` : ''}Cargada por ${esc(nombreCorto(m.nombre))}${aFecha(m.en) ? ' · ' + cuando(aFecha(m.en)) : ''}</small>
+        ${esLider() ? `<button class="eliminar" data-act="eliminarImagen" data-v="${esc(m.id)}" aria-label="Eliminar imagen ${i + 1}">ELIMINAR</button>` : ''}</figcaption></figure>`).join('')}</div>`
+      : '<p class="suave">Aún no hay imagen del lugar.</p>'}
       ${enlaceMapa}
-      ${esLider() ? `<label class="boton-archivo">${m ? 'CAMBIAR IMAGEN DEL LUGAR' : 'AGREGAR IMAGEN DEL LUGAR'}<input type="file" accept="image/*" data-mapa="1" class="oculto"></label>` : ''}
+      ${esLider() && im.length < MAX_IMAGENES ? `<label class="boton-archivo">${im.length ? 'AGREGAR OTRA IMAGEN' : 'AGREGAR IMAGEN DEL LUGAR'}<input type="file" accept="image/*" data-mapa="1" class="oculto"></label>` : ''}
     </section>`;
   } else if (enlaceMapa) {
     mapa = `<p>${enlaceMapa}</p>`;
@@ -785,6 +801,39 @@ function terreno(l) {
   return clima + mapa;
 }
 
+// Selector de disponibilidad: primero el día (7 días) y luego la hora. Solo ofrece horas que aún no pasan.
+const claveDia = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const diaLargo = (d) => d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', timeZone: TZ }).replace(',', '');
+function diasElegibles() {
+  const hoy = new Date();
+  return [0, 1, 2, 3, 4, 5, 6].map((n) => new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + n))
+    .filter((d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23).getTime() > Date.now());
+}
+function hastaElegido() {
+  const dias = diasElegibles();
+  const dia = dias.find((d) => claveDia(d) === S.f.dDia) || dias[0];
+  const horaOk = S.f.dHora !== '' && new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), Number(S.f.dHora)).getTime() > Date.now();
+  return { dias, dia, hasta: horaOk ? new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), Number(S.f.dHora)) : null };
+}
+function selectorHasta() {
+  const { dias, dia, hasta } = hastaElegido();
+  const hoy = claveDia(new Date()); const man = claveDia(new Date(Date.now() + 24 * H));
+  const boton = (d) => {
+    const k = claveDia(d); const on = k === claveDia(dia);
+    const sem = k === hoy ? 'HOY' : k === man ? 'MAÑANA' : d.toLocaleDateString('es-CL', { weekday: 'short' }).replace('.', '').toUpperCase();
+    return `<button data-act="set" data-k="dDia" data-v="${k}" class="${on ? 'on' : ''}" aria-pressed="${on}" aria-label="${esc(diaLargo(d))}"><small>${sem}</small><b>${d.getDate()}</b></button>`;
+  };
+  const horas = Array.from({ length: 24 }, (_, h) => {
+    const pasada = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), h).getTime() <= Date.now();
+    const on = !!hasta && Number(S.f.dHora) === h;
+    return `<button data-act="set" data-k="dHora" data-v="${h}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${pasada ? 'disabled' : ''}>${String(h).padStart(2, '0')}:00</button>`;
+  }).join('');
+  return `<h3>¿Hasta qué día y hora estás disponible?</h3>
+    <div><label>1. Día</label><div class="sel-dias">${dias.map(boton).join('')}</div></div>
+    <div><label>2. Hora</label><div class="sel-horas">${horas}</div></div>
+    <button class="principal confirmar" data-act="hastaElegido" ${!hasta || S.ocupado ? 'disabled' : ''}>${hasta ? 'CONFIRMAR' : 'ELIGE UNA HORA'}${hasta ? `<small>Disponible hasta las ${hhmm(hasta)} del ${esc(diaLargo(hasta))}</small>` : ''}</button>
+    <button class="enlace" data-act="paso" data-v="">Volver</button>`;
+}
 function vistaEstado() {
   const l = S.llamado;
   if (!l) {
@@ -798,37 +847,21 @@ function vistaEstado() {
   const r = S.miResp;
   let cuerpo = '';
   if (S.paso === 'tiempo') {
-    cuerpo = `<h3>¿Hasta cuándo puedes estar disponible?</h3>
-      <div class="opciones">
-        <button class="opcion" data-act="horas" data-v="2">2 h</button>
-        <button class="opcion" data-act="horas" data-v="4">4 h</button>
-        <button class="opcion" data-act="horas" data-v="8">8 h</button>
-        <button class="opcion" data-act="horas" data-v="24">24 h</button>
-        <button class="opcion ancha" data-act="horas" data-v="0">HASTA NUEVO AVISO</button>
-      </div>
-      <button class="neutro" data-act="paso" data-v="hora">Elegir una hora exacta</button>
-      <button class="enlace" data-act="paso" data-v="">Volver</button>`;
-  } else if (S.paso === 'hora') {
-    cuerpo = `<h3>Disponible hasta las…</h3>
-      <div class="campo"><label for="hora">Hora</label><input id="hora" type="time" data-bind="hora" value="${esc(S.f.hora)}"></div>
-      <p class="suave">Si la hora ya pasó hoy, se entiende que es mañana.</p>
-      <button class="principal" data-act="horaExacta" ${S.ocupado ? 'disabled' : ''}>CONFIRMAR</button>
-      <button class="enlace" data-act="paso" data-v="tiempo">Volver</button>`;
+    cuerpo = selectorHasta();
   } else if (r && S.paso !== 'cambiar') {
     const c = clasificar(r);
-    const en = aFecha(r.en);
     if (c === 'no') {
       cuerpo = `<div class="estado no"><b>NO DISPONIBLE</b><small>El Líder verá que no puedes concurrir en este incidente.</small></div>`;
     } else if (c === 'vencida') {
       cuerpo = `<div class="estado" style="background: var(--gris)"><b>DISPONIBILIDAD VENCIDA</b>
-        <small>Venció a las ${hhmm(aFecha(r.hasta))}. Actualiza tu estado.</small></div>`;
+        <small>Venció a las ${hhmm(aFecha(r.hasta))} del ${diaLargo(aFecha(r.hasta))}. Actualiza tu estado.</small></div>`;
     } else {
       const hasta = aFecha(r.hasta);
       cuerpo = `<div class="estado si"><b>DISPONIBLE</b>
-        <span>${hasta ? 'Hasta ' + cuando(hasta) : 'Hasta nuevo aviso'}</span>
-        <small>${hasta ? 'Vence en ' + dur(hasta.getTime() - Date.now()) + ' · luego dejas de contar como disponible' : 'Sigues disponible hasta que cambies tu estado'}</small></div>`;
+        <span>${hasta ? 'Hasta las ' + hhmm(hasta) + ' del ' + diaLargo(hasta) : 'Hasta nuevo aviso'}</span></div>
+        <p class="suave">${hasta ? 'Al cumplirse ese día y hora, tu estado cambiará automáticamente.' : 'Sigues disponible hasta que cambies tu estado.'}</p>`;
     }
-    cuerpo = `<p class="suave">Registrado ${en ? 'a las ' + hhmm(en) : ''} · se mantiene aunque cambie la fase</p>${cuerpo}
+    cuerpo = `${cuerpo}
       <button class="contorno" data-act="paso" data-v="cambiar">CAMBIAR MI ESTADO</button>`;
   } else {
     cuerpo = `<h3>¿Estás disponible?</h3>
@@ -1168,7 +1201,7 @@ function vistaInforme() {
       <table><tr><th>Función</th><th>Integrante</th><th>Estado</th></tr>${tablaPC}</table>
       <h2>Cordadas ${fin ? 'al cierre' : 'al momento del informe'}</h2>
       ${tablaCordadas}
-      ${I.mapa ? `<h2>Imagen del lugar</h2><img class="mapa-img" src="${esc(I.mapa.img)}" alt="Imagen georreferencial del lugar">` : ''}
+      ${I.mapas.length ? `<h2>${I.mapas.length > 1 ? 'Imágenes' : 'Imagen'} del lugar</h2>${I.mapas.map((m) => `<img class="mapa-img" src="${esc(m.img)}" alt="Imagen georreferencial del lugar">`).join('')}` : ''}
       <h2>Bitácora de movimientos</h2>
       <table><tr><th>Fecha y hora</th><th>Fase</th><th>Movimiento</th></tr>${bitacora}</table>
       <p class="inf-pie">Generado el ${fecha(I.generado)} por ${esc(S.perfil.nombre)}. Documento de apoyo para la Reunión Posterior al Incidente y el Informe Final del Incidente.</p>
@@ -1353,7 +1386,11 @@ function render() {
     else vista = vistaEstado();
     html = encabezado() + pestanas() + vista + (S.tab === 'estado' ? pie() : '');
   }
+  // Al redibujar se conserva la posición de lo que se desliza hacia el lado (imágenes y horas del clima).
+  const pos = {};
+  $app.querySelectorAll('[data-desliza]').forEach((x) => { pos[x.dataset.desliza] = x.scrollLeft; });
   $app.innerHTML = html;
+  $app.querySelectorAll('[data-desliza]').forEach((x) => { if (pos[x.dataset.desliza]) x.scrollLeft = pos[x.dataset.desliza]; });
 }
 
 // ---------- Eventos ----------
@@ -1436,13 +1473,13 @@ $app.addEventListener('click', (e) => {
     }); break;
     case 'salir': cortarTodo(); signOut(auth); break;
     case 'configAdmin': accion(configurarAdmin); break;
-    case 'disponible': S.paso = 'tiempo'; render(); break;
+    case 'disponible': S.paso = 'tiempo'; S.f.dDia = ''; S.f.dHora = ''; render(); break;
     case 'noDisponible': accion(() => guardarRespuesta({ estado: 'no' })); break;
-    case 'horas': accion(async () => {
-      const h = Number(v);
-      await guardarRespuesta({ estado: 'si', hasta: h ? new Date(Date.now() + h * H) : null });
+    case 'hastaElegido': accion(async () => {
+      const { hasta } = hastaElegido();
+      if (!hasta) throw new Error('Elige una hora que aún no haya pasado.');
+      await guardarRespuesta({ estado: 'si', hasta });
     }); break;
-    case 'horaExacta': accion(() => guardarRespuesta({ estado: 'si', hasta: horaDesde(S.f.hora) })); break;
     case 'manualPara': S.manual = { email: S.manual.email === v ? '' : v, paso: null }; S.err = ''; S.msg = ''; render(); break;
     case 'mPaso': S.manual.paso = v || null; render(); break;
     case 'mNo': accion(() => guardarRespuesta({ estado: 'no', para: fichaManual() })); break;
@@ -1451,6 +1488,7 @@ $app.addEventListener('click', (e) => {
     case 'informe': accion(async () => {
       try { await cargarInforme(v); } catch (err) { S.informe = null; S.tab = S.tabPrevio || 'estado'; throw err; }
     }); break;
+    case 'eliminarImagen': accion(() => eliminarImagen(v)); break;
     case 'imprimir': window.print(); break;
     case 'eliminarInforme': accion(() => eliminarInforme(v)); break;
     case 'abrirLlamado': accion(abrirLlamado); break;

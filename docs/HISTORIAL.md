@@ -41,7 +41,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 - Al abrir un incidente se prepara un mensaje de WhatsApp; **al cambiar de fase NO** se abre WhatsApp.
 
 **Disponibilidad**
-- El rescatista elige: 2 h, 4 h, 8 h, 24 h, **Hasta nuevo aviso** u hora exacta; o No disponible.
+- El rescatista elige **día** (hoy y los 6 siguientes) y **hora** en punto hasta la que está disponible; o No disponible. El ingreso manual del Líder/Administrador conserva 2 h, 4 h, 8 h, 24 h, hasta nuevo aviso u hora exacta.
 - La disponibilidad **se mantiene aunque cambie la fase**. Solo deja de contar si vence la hora elegida o se cierra el incidente.
 - "Sin respuesta" nunca se cuenta como "No disponible".
 - **Ingreso manual:** el Líder/Administrador toca **EDITAR** en la fila del integrante (se abre ahí mismo) y registra su disponibilidad; queda en la bitácora como "Ingreso manual por…".
@@ -56,8 +56,8 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 
 **Pantallas**
 - Sin incidente activo la pantalla queda limpia: sin textos, sin clima.
-- **Clima** (Open-Meteo, gratuito): solo en Monitoreo, Alerta y Movilización. Activación Local → próximas 24 h; Regional/SNO → 5 días del lugar del incidente.
-- **Imagen georreferencial del lugar**: la carga el Líder/Administrador; la ven todos.
+- **Clima** (Open-Meteo, gratuito): solo en Monitoreo, Alerta y Movilización. Con íconos. Activación Local → próximas 24 h, cada 2 h; Regional/SNO → 5 días del lugar del incidente.
+- **Imágenes del lugar** (hasta 8): las carga y elimina el Líder/Administrador; las ven todos, deslizando hacia el lado.
 - Encabezado: escudo URAC + escudo Cuerpo de Bomberos de San Bernardo, mismo tamaño, sin texto. **Cerrar sesión** siempre visible.
 - Paleta: negro, amarillo URAC (#F5C400), blanco; verde = disponible, rojo = no disponible. Estilo simple tipo VIPER (estado con un toque).
 - En la Nómina se usa **"Función"** (no "Cargo"). Se **elimina** al integrante (no hay "desactivar").
@@ -90,7 +90,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 - `nomina/{correo}`: nombre, cargo (función), rol (rescatista/lider/admin), cordada, activo.
 - `fotos/{correo}`: foto del integrante (reducida).
 - `llamados/{id}`: incidente (fase, nivel, descripción, lugar, abierto, fechas).
-  - `respuestas/{correo}`, `resumen/actual` (vista de Gerencia), `eventos/` (bitácora), `adjuntos/mapa`.
+  - `respuestas/{correo}`, `resumen/actual` (vista de Gerencia), `eventos/` (bitácora), `adjuntos/{id}` (imágenes del lugar).
 - `config/inicial`: marca que ya existe Administrador.
 
 **Publicación:** GitHub Pages desde la rama `main`. Al subir cambios al repositorio, la app se actualiza sola en 1–10 minutos.
@@ -126,6 +126,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-12-23 | Abrir incidente: se agrega la fase Desmovilización, con el mismo color de Monitoreo (también en la franja del incidente); "Descripción breve del incidente"; "Lugar del incidente" sin el paréntesis. |
 | 2026-12-23 | Incidente activo: la franja muestra hora, fecha y lugar (el plazo SNO va en línea aparte); se quitan el aviso verde al abrir, "Faltan 6 para la cordada mínima" cuando no hay disponibles y el título "Cordadas (se arman solas…)"; listado de integrantes del Panel más compacto. |
 | 2026-12-23 | Se elimina el botón "Recordar a sin respuesta" del Panel. |
+| 2026-12-23 | Pantalla del rescatista: ficha solo con nombre y función; disponibilidad por día y hora; mensajes de estado más simples; clima con íconos y cada 2 h; varias imágenes del lugar que se deslizan. La bitácora registra la fecha completa del plazo. Sin cambios en las reglas de Firestore. |
 
 ## 7. Pendientes conocidos
 
