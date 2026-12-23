@@ -61,7 +61,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 - Encabezado: escudo URAC + escudo Cuerpo de Bomberos de San Bernardo, mismo tamaño, sin texto. **Cerrar sesión** siempre visible.
 - Paleta: negro, amarillo URAC (#F5C400), blanco; verde = disponible, rojo = no disponible. Estilo simple tipo VIPER (estado con un toque).
 - En la Nómina se usa **"Función"** (no "Cargo"). Se **elimina** al integrante (no hay "desactivar").
-- Botones "Compartir incidente" y "Recordar a sin respuesta": discretos (borde gris).
+- Botón "Compartir incidente": discreto (borde gris).
 
 **Fichas médicas (confidenciales)**
 - Cada integrante puede tener una **ficha médica en PDF** (máx. 5 MB). Pestaña **Fichas**.
@@ -125,6 +125,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-12-23 | Pestañas del Administrador: "Nómina" pasa a "Nómina de integrantes" y "Fichas" a "Fichas médicas". |
 | 2026-12-23 | Abrir incidente: se agrega la fase Desmovilización, con el mismo color de Monitoreo (también en la franja del incidente); "Descripción breve del incidente"; "Lugar del incidente" sin el paréntesis. |
 | 2026-12-23 | Incidente activo: la franja muestra hora, fecha y lugar (el plazo SNO va en línea aparte); se quitan el aviso verde al abrir, "Faltan 6 para la cordada mínima" cuando no hay disponibles y el título "Cordadas (se arman solas…)"; listado de integrantes del Panel más compacto. |
+| 2026-12-23 | Se elimina el botón "Recordar a sin respuesta" del Panel. |
 
 ## 7. Pendientes conocidos
 

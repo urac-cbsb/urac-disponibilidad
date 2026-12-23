@@ -958,7 +958,6 @@ function vistaTablero() {
     const h = aFecha(f.r.hasta);
     return f.c === 'vencida' ? 'venció ' + hhmm(h) : (h ? 'hasta ' + cuando(h) : 'hasta nuevo aviso');
   };
-  const sinResp = filas.filter((f) => f.c === 'sr' || f.c === 'vencida');
   const fil = (id, txt) => `<button data-act="filtro" data-v="${id}" class="${S.filtro === id ? 'on' : ''}" aria-pressed="${S.filtro === id}">${txt}</button>`;
   const otrasFases = Object.keys(FASES).filter((f) => f !== l.fase);
   return `${banda(l)}<main>
@@ -980,8 +979,7 @@ function vistaTablero() {
         ${S.fichas[f.email] && (esMedico() || (esLiderUnidad() && (f.c === 'si' || f.c === 'vence'))) ? `<button class="editar" data-act="verFicha" data-v="${esc(f.email)}" aria-label="Ver ficha médica de ${esc(f.nombre)}">FICHA MÉDICA</button>` : ''}
         <button class="editar" data-act="manualPara" data-v="${esc(f.email)}" aria-expanded="${S.manual.email === f.email}" aria-label="Ingresar o editar disponibilidad de ${esc(f.nombre)}">${S.manual.email === f.email ? 'CERRAR' : 'EDITAR'}</button></div>
     </li>${S.manual.email === f.email ? `<li class="editor-fila">${editorManual(f)}</li>` : ''}`).join('') || '<li><span class="suave">Nadie en este filtro.</span></li>'}</ul>
-    <div class="dos discretos"><button class="discreto" data-act="compartir">Compartir incidente (WhatsApp)</button>
-    ${sinResp.length ? `<button class="discreto" data-act="recordar">Recordar a sin respuesta (${sinResp.length})</button>` : ''}</div>
+    <button class="discreto" data-act="compartir">Compartir incidente (WhatsApp)</button>
     ${terreno(l)}
     <label>Cambiar fase</label>
     <div class="dos">${otrasFases.map((f) => `<button class="${f === 'movilizacion' ? 'peligro' : 'neutro'}" data-act="fase" data-v="${f}" ${S.ocupado ? 'disabled' : ''}>PASAR A ${FASES[f]}</button>`).join('')}</div>
@@ -1459,11 +1457,6 @@ $app.addEventListener('click', (e) => {
     case 'fase': accion(() => cambiarFase(v)); break;
     case 'cerrar': accion(cerrarLlamado); break;
     case 'compartir': abrirWhatsApp(mensajeLlamado(S.llamado)); break;
-    case 'recordar': {
-      const faltan = filasTablero().filter((f) => f.c === 'sr' || f.c === 'vencida').map((f) => nombreCorto(f.nombre));
-      abrirWhatsApp(`URAC · Recordatorio FASE DE ${FASES[S.llamado.fase]}: falta reportar disponibilidad de ${faltan.join(', ')}.\nResponder aquí: ${linkApp()}`);
-      break;
-    }
     case 'agregar': accion(guardarIntegrante); break;
     case 'buscarLugar': accion(async () => {
       const q = S.f.lugarQ.trim();
