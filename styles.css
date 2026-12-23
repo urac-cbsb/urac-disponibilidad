@@ -271,3 +271,8 @@ details.importar > * + * { margin-top: 10px; }
 .visor-acc { display: flex; gap: 8px; }
 .visor-cuerpo { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .visor-cuerpo canvas { max-width: 900px; background: #FFFFFF; }
+
+/* Listado de integrantes del Panel: filas más juntas */
+ul.lista.compacta li { padding: 5px 0; }
+ul.lista.compacta small { margin-top: 1px; }
+ul.lista.compacta .editar { min-height: 32px; margin-top: 3px; }

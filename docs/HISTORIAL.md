@@ -124,6 +124,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-12-22 | Decisiones: se mantienen los nombres sugeridos en `nomina.js`; las actualizaciones se siguen desde un solo chat de Claude; en la nómina entregada, el Jefe de Operaciones figura con perfil Rescatista (acceso de Gerencia, sin facultades de Líder). Para que subrogue hay que ponerle el perfil Líder en la Nómina. |
 | 2026-12-23 | Pestañas del Administrador: "Nómina" pasa a "Nómina de integrantes" y "Fichas" a "Fichas médicas". |
 | 2026-12-23 | Abrir incidente: se agrega la fase Desmovilización, con el mismo color de Monitoreo (también en la franja del incidente); "Descripción breve del incidente"; "Lugar del incidente" sin el paréntesis. |
+| 2026-12-23 | Incidente activo: la franja muestra hora, fecha y lugar (el plazo SNO va en línea aparte); se quitan el aviso verde al abrir, "Faltan 6 para la cordada mínima" cuando no hay disponibles y el título "Cordadas (se arman solas…)"; listado de integrantes del Panel más compacto. |
 
 ## 7. Pendientes conocidos
 

@@ -370,7 +370,6 @@ async function abrirLlamado() {
   evento(b, ref.id, 'apertura', S.f.fase, `Nivel ${NIVELES[S.f.nivel]} · ${lugar.nombre} · ${desc}`);
   await b.commit();
   S.f.desc = ''; S.f.lugar = null; S.f.lugarQ = ''; S.lugares = []; S.tab = 'tablero';
-  S.msg = 'Incidente abierto. Compártelo ahora en el grupo de WhatsApp.';
   abrirWhatsApp(mensajeLlamado({ ...datos, creadoEn: ahora }));
 }
 
@@ -653,15 +652,17 @@ function pestanas() {
 function banda(l, conPlazo = true) {
   const t = aFecha(l.creadoEn);
   const plazo = aFecha(l.plazoSNO);
-  let linea = `Abierto ${t ? hhmm(t) : '…'}`;
+  // Hora y fecha de inicio, y lugar del incidente.
+  const linea = [t ? hhmm(t) : '…', t ? t.toLocaleDateString('es-CL', { timeZone: TZ, day: '2-digit', month: '2-digit', year: 'numeric' }) : '', l.lugar && l.lugar.nombre ? esc(l.lugar.nombre) : ''].filter(Boolean).join(' · ');
+  let sno = '';
   if (conPlazo && plazo && l.fase === 'alerta') {
     const resto = plazo.getTime() - Date.now();
-    linea += resto > 0 ? ` · Reporte al SNO en ${dur(resto)} (${hhmm(plazo)})` : ' · Plazo de reporte al SNO cumplido';
+    sno = resto > 0 ? `Reporte al SNO en ${dur(resto)} (${hhmm(plazo)})` : 'Plazo de reporte al SNO cumplido';
   }
   return `<section class="fase fase-${l.fase}">
     <div class="fila"><h2>FASE DE ${FASES[l.fase]}</h2><span class="nivel">${esc(NIVELES[l.nivel].toUpperCase())}</span></div>
     <p>${esc(l.descripcion)}</p>
-    <small>${linea}</small>
+    <small>${linea}</small>${sno ? `<small>${sno}</small>` : ''}
   </section>`;
 }
 
@@ -883,6 +884,7 @@ function contar(filas) {
 }
 
 function cordadaHtml(n) {
+  if (!n) return ''; // Sin disponibles no se muestra el aviso.
   const ok = n >= CORDADA_MIN;
   return `<div class="cordada ${ok ? 'ok' : 'falta'}">${ok ? CHECK : EQUIS}
     <span>${ok ? `Cordada mínima (${CORDADA_MIN}) alcanzada${n > CORDADA_MIN ? ' · ' + n + ' disponibles' : ''}` : `Faltan ${CORDADA_MIN - n} para la cordada mínima (${CORDADA_MIN})`}</span></div>`;
@@ -914,7 +916,7 @@ function cordadasHtml(res, conNombres) {
       ${estado}</div>`;
   }).join('');
   const reserva = res.reserva.length ? `<p class="suave">En reserva: ${conNombres ? esc(res.reserva.map((x) => nombreCorto(x.nombre)).join(', ')) : res.reserva.length}</p>` : '';
-  return `<label>Cordadas (se arman solas según disponibilidad)</label>${cajas || '<p class="suave">Aún no hay disponibles para armar una cordada.</p>'}${reserva}`;
+  return `${cajas || '<p class="suave">Aún no hay disponibles para armar una cordada.</p>'}${reserva}`;
 }
 
 // Tablero sin llamado activo: abrir llamado e informes de llamados cerrados.
@@ -972,9 +974,9 @@ function vistaTablero() {
         .sort((a, b) => (aFecha(a.r.en)?.getTime() || 0) - (aFecha(b.r.en)?.getTime() || 0))
         .map((f) => ({ email: f.email, nombre: f.nombre, cat: f.cordada || null, cargo: f.cargo }))), true)}
     <div class="filtros" role="group" aria-label="Filtro">${fil('todos', 'Todos ' + filas.length)}${fil('si', 'Disp.')}${fil('no', 'No disp.')}${fil('sr', 'Sin resp.')}</div>
-    <ul class="lista">${lista.map((f) => `<li>
+    <ul class="lista compacta">${lista.map((f) => `<li>
       <div class="con-foto">${avatar(f.email, f.nombre, 36)}<div><div class="nom">${esc(nombreCorto(f.nombre))}</div><small>${esc(f.cordada ? CAT_NOMBRE[f.cordada] || f.cargo : f.cargo)}</small></div></div>
-      <div class="der"><span class="pill ${PILL[f.c][0]}">${PILL[f.c][1]}</span><small>${esc(detalle(f))}</small>
+      <div class="der"><span class="pill ${PILL[f.c][0]}">${PILL[f.c][1]}</span>${f.r ? `<small>${esc(detalle(f))}</small>` : ''}
         ${S.fichas[f.email] && (esMedico() || (esLiderUnidad() && (f.c === 'si' || f.c === 'vence'))) ? `<button class="editar" data-act="verFicha" data-v="${esc(f.email)}" aria-label="Ver ficha médica de ${esc(f.nombre)}">FICHA MÉDICA</button>` : ''}
         <button class="editar" data-act="manualPara" data-v="${esc(f.email)}" aria-expanded="${S.manual.email === f.email}" aria-label="Ingresar o editar disponibilidad de ${esc(f.nombre)}">${S.manual.email === f.email ? 'CERRAR' : 'EDITAR'}</button></div>
     </li>${S.manual.email === f.email ? `<li class="editor-fila">${editorManual(f)}</li>` : ''}`).join('') || '<li><span class="suave">Nadie en este filtro.</span></li>'}</ul>
