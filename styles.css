@@ -36,7 +36,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 /* Pestañas */
 .tabs { display: flex; border-bottom: 1px solid var(--linea); overflow-x: auto; }
-.tabs button { flex: 1; min-height: 48px; background: none; border: none; color: var(--texto-suave); font-weight: 600; font-size: 15px; border-bottom: 3px solid transparent; padding: 0 10px; white-space: nowrap; }
+.tabs button { flex: 1; min-height: 48px; background: none; border: none; color: var(--texto-suave); font-weight: 600; font-size: 15px; border-bottom: 3px solid transparent; padding: 0 6px; white-space: nowrap; }
 .tabs button.on { color: var(--blanco); border-bottom-color: var(--amarillo); }
 
 /* Banda de fase */

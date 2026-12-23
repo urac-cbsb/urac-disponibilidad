@@ -634,7 +634,7 @@ function encabezado() {
 }
 
 function tabsDisponibles() {
-  if (esAdmin()) return [{ id: 'tablero', txt: 'Panel' }, { id: 'nomina', txt: 'Nómina' }, { id: 'fichas', txt: 'Fichas' }];
+  if (esAdmin()) return [{ id: 'tablero', txt: 'Panel' }, { id: 'nomina', txt: 'Nómina de integrantes' }, { id: 'fichas', txt: 'Fichas médicas' }];
   if (esLider() && !puedeEditarNomina()) return [{ id: 'estado', txt: 'Mi estado' }, { id: 'tablero', txt: 'Panel' }];
   const t = [{ id: 'estado', txt: 'Mi estado' }];
   if (esLider()) t.push({ id: 'tablero', txt: 'Panel' }, { id: 'nomina', txt: 'Nómina' });
