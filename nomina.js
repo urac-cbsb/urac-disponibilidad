@@ -14,7 +14,6 @@ export const NOMBRES = [
 export const CARGOS = [
   'Líder de Unidad', 'Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística',
   'Jefe de Administración y Finanzas', 'LUMED', 'Oficial de Seguridad',
-  'Líder Alfa', 'Líder Bravo', 'Navegante', 'Técnico', 'Sanitario', 'Comunicaciones',
   'Operador de Rescate'
 ];
 
@@ -28,29 +27,16 @@ export const SUGERIDO = {
   'Fabián Escobar Astudillo': { cargo: 'Oficial de Seguridad', rol: 'rescatista' }
 };
 
-// Perfiles de cordada (los asigna solo el Líder o el Administrador).
-// La cordada mínima es de 6 operadores (Procedimiento de Activación).
-// Las cordadas se arman solas por orden de disponibilidad; el perfil solo ayuda a repartirlos.
-export const CATEGORIAS = [
-  { id: 'lider_cordada', nombre: 'Líder de cordada' },
-  { id: 'navegante', nombre: 'Navegante' },
-  { id: 'tecnico', nombre: 'Técnico' },
-  { id: 'sanitario', nombre: 'Sanitario' },
-  { id: 'comunicaciones', nombre: 'Comunicaciones' },
-  { id: 'apoyo', nombre: 'Seguridad' }
-];
-export const CATEGORIA_LIBRE = 'apoyo';
-
 // Cargos de mando: solo una persona puede tener cada uno.
 export const CARGOS_UNICOS = [
   'Líder de Unidad', 'Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística',
-  'Jefe de Administración y Finanzas', 'Líder Alfa', 'Líder Bravo', 'LUMED', 'Oficial de Seguridad'
+  'Jefe de Administración y Finanzas', 'LUMED', 'Oficial de Seguridad'
 ];
 
 // Gerencia (ve el detalle de los integrantes): se asigna sola según el cargo.
 export const CARGOS_GERENCIA = [
   'Jefe de Operaciones', 'Jefe de Planificación', 'Jefe de Logística',
-  'Jefe de Administración y Finanzas', 'Oficial de Seguridad', 'Líder Alfa', 'Líder Bravo', 'LUMED'
+  'Jefe de Administración y Finanzas', 'Oficial de Seguridad', 'LUMED'
 ];
 
 // Puesto de Comando: no integra las cordadas.

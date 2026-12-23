@@ -10,7 +10,7 @@ import {
   serverTimestamp, Timestamp, updateDoc, setDoc, getDocs, orderBy
 } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-firestore.js';
 import { firebaseConfig } from './config.js';
-import { NOMBRES, CARGOS, SUGERIDO, CATEGORIAS, CATEGORIA_LIBRE, CARGOS_UNICOS, CARGOS_GERENCIA, CARGOS_PUESTO_COMANDO } from './nomina.js';
+import { NOMBRES, CARGOS, SUGERIDO, CARGOS_UNICOS, CARGOS_GERENCIA, CARGOS_PUESTO_COMANDO } from './nomina.js';
 import { SAN_BERNARDO, obtenerPronostico, buscarLugares, proximas24, proximos5, iconoClima } from './clima.js';
 
 // ---------- Constantes ----------
@@ -26,7 +26,6 @@ const NIVELES = { local: 'Local', regional: 'Regional', sno: 'SNO' };
 const ROLES = { rescatista: 'Rescatista', lider: 'Líder', admin: 'Administrador' };
 const H = 3600 * 1000;
 const LOGOS = '<img src="logo.png" alt="Escudo URAC" class="logo"><img src="cbsb.png" alt="Escudo Cuerpo de Bomberos de San Bernardo" class="logo">';
-const CAT_NOMBRE = Object.fromEntries(CATEGORIAS.map((c) => [c.id, c.nombre]));
 const NOMBRES_CORDADA = ['Alfa', 'Bravo', 'Charlie', 'Delta'];
 const CHECK = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6" fill="none" stroke="#3CCB6B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const EQUIS = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="#FF8A80" stroke-width="3" stroke-linecap="round"/></svg>';
@@ -44,7 +43,7 @@ const S = {
   mapas: [], mensajes: {}, cerrados: [], ultimoCerrado: null, informe: null, manual: { email: '', paso: null },
   imp: null, msgEditar: false,
   f: { email: '', clave: '', nombre: '', horaManual: '', impTexto: '', msgTexto: '', fase: 'alerta', nivel: 'local', desc: '', dDia: '', dHora: '', lugarQ: '', lugar: null,
-       nEmail: '', nNombre: '', nCargo: 'Operador de Rescate', nRol: 'rescatista', nCordada: '' },
+       nEmail: '', nNombre: '', nCargo: 'Operador de Rescate', nRol: 'rescatista' },
   msg: '', err: '', ocupado: false
 };
 
@@ -272,23 +271,16 @@ function asegurarClima() {
 
 // ---------- Cordadas ----------
 // Se arman solas, de 6 integrantes, en el orden en que se ponen disponibles.
-// Si hay integrantes con perfil de cordada, se procura que cada cordada lleve uno de cada perfil;
-// los cupos restantes se completan con los siguientes disponibles. La última puede quedar incompleta.
+// La última puede quedar incompleta. Es solo referencia visual: la conformación final se resuelve en terreno.
 const TAM_CORDADA = 6;
 const esPC = (cargo) => CARGOS_PUESTO_COMANDO.includes(cargo);
 function armarCordadas(disponibles) {
   // Solo rescatistas: el Puesto de Comando no integra cordadas.
-  const pool = disponibles.filter((x) => !esPC(x.cargo)).map((x, i) => ({ ...x, orden: i }));
+  const pool = disponibles.filter((x) => !esPC(x.cargo)).slice();
   const cordadas = [];
   while (pool.length && cordadas.length < NOMBRES_CORDADA.length) {
     const miembros = [];
-    CATEGORIAS.forEach((c) => {
-      if (miembros.length >= TAM_CORDADA) return;
-      const i = pool.findIndex((x) => x.cat === c.id);
-      if (i >= 0) miembros.push(pool.splice(i, 1)[0]);
-    });
     while (miembros.length < TAM_CORDADA && pool.length) miembros.push(pool.shift());
-    miembros.sort((x, y) => x.orden - y.orden);
     cordadas.push({ nombre: NOMBRES_CORDADA[cordadas.length], miembros, completa: miembros.length === TAM_CORDADA });
   }
   return { cordadas, reserva: pool };
@@ -321,7 +313,7 @@ async function guardarRespuesta({ estado, hasta = null, para = null }) {
   const hastaTs = hasta ? Timestamp.fromDate(hasta) : null;
   const texto = estado === 'no' ? 'NO DISPONIBLE' : 'DISPONIBLE ' + (hasta ? `hasta las ${hhmm(hasta)} del ${hasta.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: TZ })}` : 'hasta nuevo aviso');
   b.set(doc(db, 'llamados', id, 'respuestas', quien.email), { estado, hasta: hastaTs, eta: null, en: serverTimestamp() });
-  b.update(doc(db, 'llamados', id, 'resumen', 'actual'), { ['r.' + claveResumen(quien.email)]: { e: estado, h: hastaTs, t: null, c: quien.cordada || null, n: quien.nombre, g: quien.cargo || '' } });
+  b.update(doc(db, 'llamados', id, 'resumen', 'actual'), { ['r.' + claveResumen(quien.email)]: { e: estado, h: hastaTs, t: serverTimestamp(), c: quien.cordada || null, n: quien.nombre, g: quien.cargo || '' } });
   if (para) evento(b, id, 'manual', S.llamado.fase, `${quien.nombre}: ${texto}`);
   else evento(b, id, 'respuesta', S.llamado.fase, texto);
   await b.commit();
@@ -484,7 +476,7 @@ function claveNombre(n) {
   return t.length >= 3 ? `${t[0]} ${t.slice(-2).join(' ')}` : t.join(' ');
 }
 const sinTildes = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-// Lee una fila: Nombres, Apellidos, Correo y, si vienen, Función, Perfil en la app y Perfil de cordada (mismo orden del Excel).
+// Lee una fila: Nombres, Apellidos, Correo y, si vienen, Función y Perfil en la app (mismo orden del Excel). Las columnas siguientes se ignoran.
 function leerFila(l) {
   const p = l.split(/\t|;/).map((x) => x.trim());
   const c = p.findIndex((x) => x.includes('@'));
@@ -492,7 +484,7 @@ function leerFila(l) {
   if (c < 2 || !p[c - 1] || !p[c - 2]) return { linea: l, motivo: 'Faltan datos (se esperan Nombres;Apellidos;Correo)' };
   const f = { nombre: tituloNombre(p[c - 2] + ' ' + p[c - 1]), email: p[c].toLowerCase() };
   if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(f.email)) return { ...f, motivo: 'Correo no válido (revisa tildes o espacios)' };
-  const [fun, perfil, cor] = [p[c + 1], p[c + 2], p[c + 3]];
+  const [fun, perfil] = [p[c + 1], p[c + 2]];
   if (fun) {
     f.cargo = CARGOS.find((x) => sinTildes(x) === sinTildes(fun));
     if (!f.cargo) return { ...f, motivo: `Función desconocida: ${fun}` };
@@ -502,19 +494,13 @@ function leerFila(l) {
     if (!f.rol) return { ...f, motivo: `Perfil en la app desconocido: ${perfil}` };
     if (f.rol === 'admin') return { ...f, motivo: 'El perfil Administrador no se asigna por lista' };
   }
-  if (cor && sinTildes(cor) !== 'sin asignar') {
-    const cat = CATEGORIAS.find((x) => sinTildes(x.nombre) === sinTildes(cor));
-    if (!cat) return { ...f, motivo: `Perfil de cordada desconocido: ${cor}` };
-    f.cordada = cat.id;
-  }
   return f;
 }
-// Diferencias entre la lista y la ficha actual. "Sin asignar" o vacío no borra lo que ya está en la app.
+// Diferencias entre la lista y la ficha actual. Una celda vacía no borra lo que ya está en la app.
 function cambiosDe(f, n) {
   const c = [];
   if (f.cargo && f.cargo !== n.cargo) c.push(['cargo', 'Función', n.cargo, f.cargo, f.cargo]);
   if (f.rol && f.rol !== rolSel(n.rol)) c.push(['rol', 'Perfil en la app', ROLES[rolSel(n.rol)], ROLES[f.rol], f.rol]);
-  if (f.cordada && f.cordada !== n.cordada) c.push(['cordada', 'Perfil de cordada', CAT_NOMBRE[n.cordada] || 'Sin asignar', CAT_NOMBRE[f.cordada], f.cordada]);
   return c;
 }
 function revisarImportacion() {
@@ -556,7 +542,7 @@ async function importarNuevos() {
   if (!nuevos.length) throw new Error('No hay integrantes nuevos para agregar.');
   for (let i = 0; i < nuevos.length; i += 400) {
     const b = writeBatch(db);
-    nuevos.slice(i, i + 400).forEach((x) => b.set(doc(db, 'nomina', x.email), { nombre: x.nombre, cargo: x.cargo || 'Operador de Rescate', rol: x.rol || 'rescatista', cordada: x.cordada || null, activo: true }));
+    nuevos.slice(i, i + 400).forEach((x) => b.set(doc(db, 'nomina', x.email), { nombre: x.nombre, cargo: x.cargo || 'Operador de Rescate', rol: x.rol || 'rescatista', activo: true }));
     await b.commit();
   }
   nuevos.forEach((x) => { x.estado = 'agregado'; });
@@ -587,7 +573,7 @@ function vistaImportar() {
       ${x.estado === 'cambia' ? `<button class="editar" data-act="impAplicar" data-v="${i}">APLICAR</button>` : ''}</div></li>`).join('')}</ul>
     ${n ? `<button class="principal" data-act="impAgregar" ${S.ocupado ? 'disabled' : ''}>AGREGAR ${n} NUEVO(S)</button>` : ''}` : '';
   return `<details class="importar" ${I ? 'open' : ''}><summary>IMPORTAR LISTA DE INTEGRANTES</summary>
-    <p class="suave">Copia las filas del Excel y pégalas aquí, desde Nombres hasta Perfil de cordada. También sirve solo <b>Nombres;Apellidos;Correo</b>: quedan como Rescatista y Operador de Rescate. A los que ya están no se les cambia nada hasta que toques APLICAR.</p>
+    <p class="suave">Copia las filas del Excel y pégalas aquí, desde Nombres hasta Perfil en la app. También sirve solo <b>Nombres;Apellidos;Correo</b>: quedan como Rescatista y Operador de Rescate. A los que ya están no se les cambia nada hasta que toques APLICAR.</p>
     <div class="campo"><label for="impTexto">Lista</label><textarea id="impTexto" rows="6" data-bind="impTexto">${esc(S.f.impTexto)}</textarea></div>
     <button class="neutro" data-act="impRevisar" ${S.ocupado ? 'disabled' : ''}>REVISAR LISTA</button>
     ${lista}
@@ -602,10 +588,10 @@ async function guardarIntegrante() {
   const ocupado = cargoOcupado(S.f.nCargo, email);
   if (ocupado) { S.err = `La función ${S.f.nCargo} ya la tiene ${ocupado.nombre}. Cámbiale la función primero.`; return; }
   const b = writeBatch(db);
-  b.set(doc(db, 'nomina', email), { nombre, cargo: S.f.nCargo, rol: S.f.nRol, cordada: S.f.nCordada || null, activo: true });
+  b.set(doc(db, 'nomina', email), { nombre, cargo: S.f.nCargo, rol: S.f.nRol, activo: true });
   await b.commit();
   S.msg = `${nombre} agregado. Debe crear su cuenta en la app con ${email}.`;
-  S.f.nEmail = ''; S.f.nNombre = ''; S.f.nCargo = 'Operador de Rescate'; S.f.nRol = 'rescatista'; S.f.nCordada = '';
+  S.f.nEmail = ''; S.f.nNombre = ''; S.f.nCargo = 'Operador de Rescate'; S.f.nRol = 'rescatista';
 }
 
 // Reduce la foto a 240×240 (recorte centrado) para guardarla liviana en la base de datos.
@@ -989,7 +975,7 @@ function cordadasHtml(res, conNombres) {
     const estado = c.completa ? '' : `<small class="suave">Faltan ${TAM_CORDADA - n} para completarla.</small>`;
     if (!conNombres) return `<div class="cordada-box">${cab}${estado || '<small>Completa</small>'}</div>`;
     return `<div class="cordada-box">${cab}
-      <ol class="miembros-cordada">${c.miembros.map((m) => `<li><span class="per">${avatar(m.email, m.nombre, 28)}<span>${esc(nombreCorto(m.nombre))}</span></span>${m.cat ? `<small class="suave">${esc(CAT_NOMBRE[m.cat] || '')}</small>` : ''}</li>`).join('')}</ol>
+      <ol class="miembros-cordada">${c.miembros.map((m) => `<li><span class="per">${avatar(m.email, m.nombre, 28)}<span>${esc(nombreCorto(m.nombre))}</span></span></li>`).join('')}</ol>
       ${estado}</div>`;
   }).join('');
   const reserva = res.reserva.length ? `<p class="suave">En reserva: ${conNombres ? esc(res.reserva.map((x) => nombreCorto(x.nombre)).join(', ')) : res.reserva.length}</p>` : '';
@@ -1049,10 +1035,10 @@ function vistaTablero() {
     ${puestoComandoHtml(filas.filter((f) => esPC(f.cargo)).map((f) => ({ email: f.email, nombre: f.nombre, cargo: f.cargo, c: f.c, hasta: f.r && aFecha(f.r.hasta) })), true)}
     ${cordadasHtml(armarCordadas(filas.filter((f) => f.c === 'si' || f.c === 'vence')
         .sort((a, b) => (aFecha(a.r.en)?.getTime() || 0) - (aFecha(b.r.en)?.getTime() || 0))
-        .map((f) => ({ email: f.email, nombre: f.nombre, cat: f.cordada || null, cargo: f.cargo }))), true)}
+        .map((f) => ({ email: f.email, nombre: f.nombre, cargo: f.cargo }))), true)}
     <div class="filtros" role="group" aria-label="Filtro">${fil('todos', 'Todos ' + filas.length)}${fil('si', 'Disp.')}${fil('no', 'No disp.')}${fil('sr', 'Sin resp.')}</div>
     <ul class="lista compacta">${lista.map((f) => `<li>
-      <div class="con-foto">${avatar(f.email, f.nombre, 36)}<div><div class="nom">${esc(nombreCorto(f.nombre))}</div><small>${esc(f.cordada ? CAT_NOMBRE[f.cordada] || f.cargo : f.cargo)}</small></div></div>
+      <div class="con-foto">${avatar(f.email, f.nombre, 36)}<div><div class="nom">${esc(nombreCorto(f.nombre))}</div><small>${esc(f.cargo)}</small></div></div>
       <div class="der"><span class="pill ${PILL[f.c][0]}">${PILL[f.c][1]}</span>${f.r ? `<small>${esc(detalle(f))}</small>` : ''}
         ${S.fichas[f.email] && (esMedico() || (esLider() && (f.c === 'si' || f.c === 'vence'))) ? `<button class="editar" data-act="verFicha" data-v="${esc(f.email)}" aria-label="Ver ficha médica de ${esc(f.nombre)}">FICHA MÉDICA</button>` : ''}
         <button class="editar" data-act="manualPara" data-v="${esc(f.email)}" aria-expanded="${S.manual.email === f.email}" aria-label="Ingresar o editar disponibilidad de ${esc(f.nombre)}">${S.manual.email === f.email ? 'CERRAR' : 'EDITAR'}</button></div>
@@ -1099,7 +1085,8 @@ function vistaResumen() {
   const l = S.llamado;
   const informes = S.cerrados.length ? `<h3>Informes de incidentes cerrados</h3><ul class="lista informes">${listaInformes()}</ul>` : '';
   if (!l) return `<main>${avisos()}${informes}</main>`;
-  const entradas = Object.values((S.resumen && S.resumen.r) || {});
+  // Mismo orden que el Panel: según la hora en que cada uno respondió.
+  const entradas = Object.values((S.resumen && S.resumen.r) || {}).sort((a, b) => (aFecha(a.t)?.getTime() || 0) - (aFecha(b.t)?.getTime() || 0));
   const ahora = Date.now();
   let si = 0, no = 0;
   const vig = { 2: 0, 6: 0, 12: 0 };
@@ -1107,7 +1094,7 @@ function vistaResumen() {
   entradas.forEach((e) => {
     const c = clasificar(e, ahora);
     if (c === 'si' || c === 'vence') {
-      si++; disp.push({ cat: e.c || null, nombre: e.n || 'Integrante', hasta: aFecha(e.h), cargo: e.g || '' });
+      si++; disp.push({ nombre: e.n || 'Integrante', hasta: aFecha(e.h), cargo: e.g || '' });
       const h = aFecha(e.h);
       [2, 6, 12].forEach((x) => { if (!h || h.getTime() > ahora + x * H) vig[x]++; });
     } else if (c === 'no') no++;
@@ -1129,7 +1116,7 @@ function vistaResumen() {
     <div class="tres">${[2, 6, 12].map((x) => `<div class="cont panel"><b>${vig[x]}</b><span>en ${x} h</span></div>`).join('')}</div>
     <label>Integrantes disponibles</label>
     <ul class="lista">${disp.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((d) => `<li>
-      <div><div class="nom">${esc(nombreCorto(d.nombre))}</div><small>${esc(d.cat ? CAT_NOMBRE[d.cat] || d.cat : 'Sin perfil de cordada')}</small></div>
+      <div><div class="nom">${esc(nombreCorto(d.nombre))}</div><small>${esc(d.cargo)}</small></div>
       <div class="der"><span class="pill p-si">DISPONIBLE</span><small>${d.hasta ? 'hasta ' + esc(cuando(d.hasta)) : 'hasta nuevo aviso'}</small></div></li>`).join('') || '<li><span class="suave">Aún no hay disponibles.</span></li>'}</ul>
     ${informes}
   </main>`;
@@ -1138,8 +1125,6 @@ function vistaResumen() {
 // --- Nómina (Líder/Administrador) ---
 function vistaNomina() {
   const activos = integrantes().length;
-  const opcCordada = (sel) => `<option value="">Sin asignar</option>${CATEGORIAS.map((c) => `<option value="${c.id}" ${sel === c.id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}`;
-  const sinPerfil = integrantes().filter((n) => !n.cordada).length;
   return `<main>
     ${avisos()}
     ${esAdmin() ? vistaImportar() : ''}
@@ -1151,27 +1136,22 @@ function vistaNomina() {
       <div class="campo"><label for="nCargo">Función</label><select id="nCargo" data-bind="nCargo">${CARGOS.map((c) => `<option ${S.f.nCargo === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
       <div class="campo"><label for="nRol">Perfil en la app</label><select id="nRol" data-bind="nRol">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${S.f.nRol === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     </div>
-    <p class="suave">El acceso de Gerencia se asigna solo según la función (jefes, Líder Alfa, Líder Bravo y LUMED). Las funciones de mando no se pueden repetir.</p>
-    <div class="campo"><label for="nCordada">Perfil de cordada</label><select id="nCordada" data-bind="nCordada">${opcCordada(S.f.nCordada)}</select></div>
+    <p class="suave">El acceso de Gerencia se asigna solo según la función (jefes, Oficial de Seguridad y LUMED). Las funciones de mando no se pueden repetir.</p>
     <button class="principal" data-act="agregar" ${S.ocupado ? 'disabled' : ''}>AGREGAR</button>
     <h3>Nómina URAC (${activos} activos)</h3>
-    ${sinPerfil ? `<p class="aviso">${sinPerfil} integrante(s) activos sin perfil de cordada: igual entran a las cordadas por orden de disponibilidad.</p>` : ''}
     <ul class="miembros">${S.nomina.map((n, i) => `<li class="miembro">
       <div class="m-top">${avatar(n.email, n.nombre, 52)}
         <div><div class="nom" style="${n.activo ? '' : 'color: var(--texto-suave); text-decoration: line-through'}">${esc(n.nombre)}</div><small>${esc(n.cargo)} · ${esc(etiquetaPerfil(n))} · ${esc(n.email)}</small></div></div>
       <div class="dos">
         <div class="campo"><label for="car-${i}">Función</label><select id="car-${i}" data-act-change="cargo" data-email="${esc(n.email)}">${(CARGOS.includes(n.cargo) ? CARGOS : [n.cargo, ...CARGOS]).map((c) => `<option ${n.cargo === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
-        <button class="neutro" style="align-self:end" data-act="editarNombre" data-email="${esc(n.email)}">EDITAR NOMBRE</button>
-      </div>
-      <div class="dos">
         <div class="campo"><label for="rol-${i}">Perfil en la app</label><select id="rol-${i}" data-act-change="rol" data-email="${esc(n.email)}">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${rolSel(n.rol) === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-        ${n.rol === 'admin' ? '<p class="suave">Administrador del sistema: no integra la URAC ni cuenta en cordadas.</p>'
-          : `<div class="campo"><label for="cor-${i}">Perfil de cordada</label><select id="cor-${i}" data-act-change="cordada" data-email="${esc(n.email)}">${opcCordada(n.cordada || '')}</select></div>`}
       </div>
+      ${n.rol === 'admin' ? '<p class="suave">Administrador del sistema: no integra la URAC ni cuenta en cordadas.</p>' : ''}
       <div class="dos">
+        <button class="neutro" data-act="editarNombre" data-email="${esc(n.email)}">EDITAR NOMBRE</button>
         <label class="boton-archivo">${S.fotos[n.email] ? 'CAMBIAR FOTO' : 'AGREGAR FOTO'}<input type="file" accept="image/*" data-foto="${esc(n.email)}" class="oculto"></label>
-        ${n.email === S.email ? '<span></span>' : `<button class="eliminar" style="min-height:50px" data-act="eliminarUsuario" data-email="${esc(n.email)}">ELIMINAR</button>`}
-      </div></li>`).join('')}</ul>
+      </div>
+      ${n.email === S.email ? '' : `<button class="eliminar" style="min-height:44px" data-act="eliminarUsuario" data-email="${esc(n.email)}">ELIMINAR</button>`}</li>`).join('')}</ul>
   </main>`;
 }
 
@@ -1212,19 +1192,19 @@ function vistaInforme() {
   const EST = { si: 'Disponible', vence: 'Disponible', no: 'No disponible', sr: 'Sin respuesta', vencida: 'Disponibilidad vencida' };
   const disponibles = filas.filter((f) => f.c === 'si' || f.c === 'vence')
     .sort((a, b) => (aFecha(a.r.en)?.getTime() || 0) - (aFecha(b.r.en)?.getTime() || 0))
-    .map((f) => ({ email: f.email, nombre: f.nombre, cat: f.cordada || null, cargo: f.cargo }));
+    .map((f) => ({ email: f.email, nombre: f.nombre, cargo: f.cargo }));
   const cord = armarCordadas(disponibles);
   const tablaPC = CARGOS_PUESTO_COMANDO.map((cargo) => {
     const f = filas.find((x) => x.cargo === cargo);
     return `<tr><td>${esc(cargo)}</td><td>${f ? esc(f.nombre) : '—'}</td><td>${f ? EST[f.c] : 'Sin asignar'}</td></tr>`;
   }).join('');
   const tablaCordadas = cord.cordadas.map((c) => `<p><b>Cordada ${c.nombre}</b> (${c.miembros.length}/${TAM_CORDADA})</p>
-    <table><tr><th>N°</th><th>Integrante</th><th>Perfil de cordada</th></tr>${c.miembros.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.nombre)}</td><td>${esc(m.cat ? CAT_NOMBRE[m.cat] || '' : '—')}</td></tr>`).join('')}</table>`).join('')
+    <table><tr><th>N°</th><th>Integrante</th></tr>${c.miembros.map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.nombre)}</td></tr>`).join('')}</table>`).join('')
     || '<p>No hubo disponibles suficientes para armar una cordada.</p>';
   const orden = { si: 0, vence: 0, no: 1, vencida: 2, sr: 3 };
   const tablaPersonal = filas.sort((a, b) => orden[a.c] - orden[b.c] || a.nombre.localeCompare(b.nombre, 'es')).map((f) => {
     const h = f.r && aFecha(f.r.hasta);
-    return `<tr><td>${esc(f.nombre)}</td><td>${esc(f.cordada ? CAT_NOMBRE[f.cordada] : '—')}</td><td>${EST[f.c]}${(f.c === 'si' || f.c === 'vence') ? (h ? ' hasta ' + esc(cuando(h)) : ' (hasta nuevo aviso)') : ''}</td><td>${f.r && aFecha(f.r.en) ? hhmm(aFecha(f.r.en)) : '—'}</td></tr>`;
+    return `<tr><td>${esc(f.nombre)}</td><td>${esc(f.cargo)}</td><td>${EST[f.c]}${(f.c === 'si' || f.c === 'vence') ? (h ? ' hasta ' + esc(cuando(h)) : ' (hasta nuevo aviso)') : ''}</td><td>${f.r && aFecha(f.r.en) ? hhmm(aFecha(f.r.en)) : '—'}</td></tr>`;
   }).join('');
   const bitacora = I.eventos.map((e) => `<tr><td>${fecha(aFecha(e.en))}</td><td>${esc(FASES[e.fase] || '')}</td><td>${describirEvento(e)}</td></tr>`).join('')
     || '<tr><td colspan="3">Este incidente no tiene bitácora registrada.</td></tr>';
@@ -1245,7 +1225,7 @@ function vistaInforme() {
       <table><tr><th>Fase</th><th>Inicio</th><th>Término</th></tr>${fases}</table>
       <h2>Disponibilidad ${fin ? 'al cierre' : 'al momento del informe'}</h2>
       <p>Disponibles: <b>${k.si}</b> · No disponibles: <b>${k.no}</b> · Sin respuesta o vencida: <b>${k.sr}</b> · Total integrantes: <b>${filas.length}</b></p>
-      <table><tr><th>Integrante</th><th>Perfil de cordada</th><th>Estado</th><th>Resp.</th></tr>${tablaPersonal}</table>
+      <table><tr><th>Integrante</th><th>Función</th><th>Estado</th><th>Resp.</th></tr>${tablaPersonal}</table>
       <h2>Gerencia</h2>
       <table><tr><th>Función</th><th>Integrante</th><th>Estado</th></tr>${tablaPC}</table>
       <h2>Cordadas ${fin ? 'al cierre' : 'al momento del informe'}</h2>
@@ -1471,10 +1451,6 @@ $app.addEventListener('change', (e) => {
     } else {
       accion(async () => { await updateDoc(doc(db, 'nomina', email), { cargo: t.value }); S.msg = 'Función actualizada.'; });
     }
-  }
-  if (t.dataset.actChange === 'cordada') {
-    const email = t.dataset.email;
-    accion(() => updateDoc(doc(db, 'nomina', email), { cordada: t.value || null }));
   }
   if (t.dataset.ficha) {
     const email = t.dataset.ficha; const archivo = t.files && t.files[0];

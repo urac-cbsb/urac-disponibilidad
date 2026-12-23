@@ -20,15 +20,15 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 
 | Perfil | Cómo se obtiene | Qué ve / hace |
 | --- | --- | --- |
-| **Rescatista** | Perfil en la app = Rescatista | Su ficha (foto, función, perfil de cordada), responde Disponible/No disponible, ve clima e imagen del lugar. |
-| **Gerencia** | **Automático por función**: Jefe de Operaciones, Jefe de Planificación, Jefe de Logística, Jefe de Administración y Finanzas, Oficial de Seguridad, Líder Alfa, Líder Bravo, LUMED | Pestaña **Resumen**: totales, Gerencia (puesto de mando), cordadas con nombres, lista de disponibles, informes de incidentes cerrados (ver y descargar). Jefe de Operaciones, Jefe de Planificación y LUMED también publican mensajes. |
+| **Rescatista** | Perfil en la app = Rescatista | Su ficha (foto y función), responde Disponible/No disponible, ve clima e imagen del lugar. |
+| **Gerencia** | **Automático por función**: Jefe de Operaciones, Jefe de Planificación, Jefe de Logística, Jefe de Administración y Finanzas, Oficial de Seguridad, LUMED | Pestaña **Resumen**: totales, Gerencia (puesto de mando), cordadas con nombres, lista de disponibles, informes de incidentes cerrados (ver y descargar). Jefe de Operaciones, Jefe de Planificación y LUMED también publican mensajes. |
 | **Líder** | Perfil en la app = Líder | **Panel**: abrir incidente, cambiar fase, cerrar, ingreso manual de disponibilidad, mensajes, imágenes del lugar, generar informes, ver fichas médicas de quienes estén disponibles. |
 | **Líder de Unidad** | Líder + función "Líder de Unidad" | Todo lo del Líder **+ eliminar informes** de incidentes cerrados. Desde el 23-12-2026 no edita la Nómina. |
 | **Jefe de Operaciones** | Líder + función "Jefe de Operaciones" (subrogante) | Todo lo del Líder. Con perfil Rescatista tiene solo acceso de Gerencia. |
 | **Administrador** | Perfil en la app = Administrador (el primero que se registra) | Todo lo anterior **+ editar la Nómina e importar la lista de integrantes** (único que puede). **No integra la URAC**: no responde ni cuenta en totales ni cordadas. |
 
 - **Informes:** los generan Líder y Administrador, en cualquier etapa (preliminar) o al cierre. La Gerencia ve y descarga solo los de incidentes cerrados. Los eliminan Administrador y Líder de Unidad.
-- **Funciones únicas** (no se pueden repetir): Líder de Unidad, los 4 jefes, Líder Alfa, Líder Bravo, LUMED, Oficial de Seguridad.
+- **Funciones únicas** (no se pueden repetir): Líder de Unidad, los 4 jefes, LUMED, Oficial de Seguridad. El resto es **Operador de Rescate**.
 - Los permisos se aplican en la **base de datos** (`firestore.rules`), no solo en la pantalla.
 
 ## 3. Reglas de funcionamiento (decisiones tomadas)
@@ -49,9 +49,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 
 **Gerencia y cordadas**
 - Bloque **GERENCIA** (antes "Puesto de Comando"): Líder de Unidad, Jefe de Operaciones, Jefe de Planificación, Jefe de Logística, Jefe de Administración y Finanzas, LUMED y Oficial de Seguridad. **No integran cordadas.**
-- **Cordadas solo con rescatistas**, de **6** integrantes, se arman **solas por orden de disponibilidad** (Alfa, Bravo, Charlie, Delta). Si hay perfiles de cordada, se procura repartir uno de cada tipo por cordada. Sin puestos fijos ni "FALTA".
-- Líder Alfa y Líder Bravo entran a las cordadas como un rescatista más.
-- Perfiles de cordada: Líder de cordada, Navegante, Técnico, Sanitario, Comunicaciones, **Seguridad** (id interno `apoyo`).
+- **Cordadas solo con rescatistas**, de **6** integrantes, se arman **solas y únicamente por orden de disponibilidad** (Alfa, Bravo, Charlie, Delta). Sin funciones ni asignaciones, y sin ingreso manual: sirven para visualizar cómo van; la conformación final se resuelve en terreno.
 - Contadores (Disponibles / No disponibles / Sin respuesta, cordada mínima de 6): un solo total general.
 
 **Pantallas**
@@ -81,14 +79,14 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | `index.html` | Página, vista previa para WhatsApp (escudo URAC). |
 | `app.js` | Toda la lógica y pantallas (JavaScript sin compilar). |
 | `styles.css` | Estilos. |
-| `nomina.js` | Listas fijas: funciones, perfiles de cordada, funciones únicas, Gerencia, puesto de mando. |
+| `nomina.js` | Listas fijas: funciones, funciones únicas, Gerencia, puesto de mando. |
 | `clima.js` | Pronóstico Open-Meteo. |
 | `config.js` | Datos públicos del proyecto Firebase (no son contraseñas). |
 | `firestore.rules` | **Reglas de seguridad.** Cada cambio aquí hay que pegarlo en Firebase → Firestore → Reglas → Publicar. |
 | `logo.png`, `cbsb.png`, `icon-*.png`, `og-urac*.jpg` | Escudos e íconos. |
 
 **Datos en Firestore**
-- `nomina/{correo}`: nombre, cargo (función), rol (rescatista/lider/admin), cordada, activo.
+- `nomina/{correo}`: nombre, cargo (función), rol (rescatista/lider/admin), activo. (`cordada`: campo en desuso; puede quedar en fichas antiguas.)
 - `fotos/{correo}`: foto del integrante (reducida).
 - `llamados/{id}`: incidente (fase, nivel, descripción, lugar, abierto, fechas).
   - `respuestas/{correo}`, `resumen/actual` (vista de Gerencia), `eventos/` (bitácora), `adjuntos/{id}` (imágenes del lugar).
@@ -130,6 +128,7 @@ Cada integrante de la URAC (Unidad de Rescate Agreste Chena, Cuerpo de Bomberos 
 | 2026-12-23 | Pantalla del rescatista: ficha solo con nombre y función; disponibilidad por día y hora; mensajes de estado más simples; clima con íconos y cada 2 h; varias imágenes del lugar que se deslizan. La bitácora registra la fecha completa del plazo. Sin cambios en las reglas de Firestore. |
 | 2026-12-23 | Rescatista: ficha compacta sobre la fase; "Cambiar mi estado" dentro del recuadro de estado; recuadro con el mensaje del Líder antes del clima. Panel: publicar, editar o eliminar ese mensaje; se quita el aviso "Imagen del lugar publicada…". Sin cambios en las reglas de Firestore. |
 | 2026-12-23 | Permisos según el Excel de opciones: Oficial de Seguridad pasa a Gerencia y sale de las cordadas; la Nómina la edita solo el Administrador; informes los generan Líder y Administrador, la Gerencia ve y descarga los cerrados, y los eliminan Administrador y Líder de Unidad; el perfil Líder ve fichas médicas de los disponibles; mensajes por cargo. **Cambian las reglas de Firestore: hay que publicarlas.** |
+| 2026-12-23 | Se eliminan las funciones Líder Alfa, Líder Bravo, Navegante, Técnico, Sanitario y Comunicaciones, y todo el perfil de cordada (nómina, importación, listados e informe). Se mantiene Operador de Rescate para quien no tiene jefatura. Las cordadas quedan solo por orden de disponibilidad, igual en Panel y Resumen. Las reglas de Firestore no cambian (aún nombran Líder Alfa y Líder Bravo, sin efecto). |
 
 ## 7. Pendientes conocidos
 
